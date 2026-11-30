@@ -74,6 +74,9 @@ class Simkl(id: Long) : BaseTracker(id, "Simkl") {
             // Set default fields if it's not found in the list
             track.status = if (hasReadChapters) WATCHING else PLAN_TO_WATCH
             track.score = 0.0
+            if (track.tracking_url.isBlank()) {
+                track.tracking_url = SimklApi.trackUrl("anime", track.remote_id)
+            }
             add(track)
         }
     }

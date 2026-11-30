@@ -1,5 +1,9 @@
--- Simkl stored relative tracking URLs (e.g. /anime/12345), which cannot be opened in a browser.
--- Make them absolute so existing entries get working "Open in browser"/"Copy link" actions.
+-- Simkl stored relative tracking URLs (e.g. /anime/12345) and empty strings for new entries,
+-- both of which cannot be opened in a browser. Make them absolute.
 UPDATE anime_sync
 SET remote_url = 'https://simkl.com' || remote_url
 WHERE sync_id = 101 AND remote_url LIKE '/%';
+
+UPDATE anime_sync
+SET remote_url = 'https://simkl.com/anime/' || CAST(remote_id AS TEXT)
+WHERE sync_id = 101 AND (remote_url = '' OR remote_url IS NULL);
