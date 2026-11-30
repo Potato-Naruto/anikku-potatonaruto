@@ -24,9 +24,11 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import logcat.LogPriority
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
 import tachiyomi.core.common.util.lang.withIOContext
+import tachiyomi.core.common.util.system.logcat
 import uy.kohesive.injekt.injectLazy
 import tachiyomi.domain.track.model.Track as DomainTrack
 
@@ -38,9 +40,7 @@ class SimklApi(private val client: OkHttpClient, interceptor: SimklInterceptor) 
 
     suspend fun addLibAnime(track: Track): Track {
         return withIOContext {
-            val type = track.tracking_url
-                .substringAfter("/")
-                .substringBefore("/")
+            val type = mediaTypeOf(track.tracking_url)
             val mediaType = if (type == "movies") "movies" else "shows"
             addToList(track, mediaType)
 
@@ -125,9 +125,7 @@ class SimklApi(private val client: OkHttpClient, interceptor: SimklInterceptor) 
     suspend fun updateLibAnime(track: Track): Track {
         return withIOContext {
             // determine media type
-            val type = track.tracking_url
-                .substringAfter("/")
-                .substringBefore("/")
+            val type = mediaTypeOf(track.tracking_url)
             val mediaType = if (type == "movies") "movies" else "shows"
             // update progress only for shows
             if (type != "movies") {
@@ -181,9 +179,7 @@ class SimklApi(private val client: OkHttpClient, interceptor: SimklInterceptor) 
             if (foundAnime.result != true) return@withIOContext null
             val lastWatched = foundAnime.lastWatchedAt ?: return@withIOContext null
             val status = foundAnime.list ?: return@withIOContext null
-            val type = track.tracking_url
-                .substringAfter("/")
-                .substringBefore("/")
+            val type = mediaTypeOf(track.tracking_url)
             val queryType = if (type == "tv") "shows" else type
             val url = "$API_URL/sync/all-items/$queryType/$status".toUri().buildUpon()
                 .appendQueryParameter("date_from", lastWatched)
@@ -217,9 +213,7 @@ class SimklApi(private val client: OkHttpClient, interceptor: SimklInterceptor) 
 
     suspend fun getSimklAnimeMetadata(track: DomainTrack): TrackMangaMetadata {
         return withIOContext {
-            val type = track.remoteUrl
-                .substringAfter("/")
-                .substringBefore("/")
+            val type = mediaTypeOf(track.remoteUrl)
             val url = "$API_URL/$type/${track.remoteId}?extended=full&client_id=$CLIENT_ID"
             with(json) {
                 authClient.newCall(GET(url))
@@ -268,13 +262,34 @@ class SimklApi(private val client: OkHttpClient, interceptor: SimklInterceptor) 
         const val CLIENT_ID = "f9911f4e260444a04e4939713995902a0f8168f57f548bda1907fc7196de6673"
         private const val CLIENT_SECRET = "6403240b6a96fb1f5aeccb8f6fec39b02810195e378a76d43b5088465ce6f62e"
 
-        private const val BASE_URL = "https://simkl.com"
+        const val BASE_URL = "https://simkl.com"
         private const val API_URL = "https://api.simkl.com"
         private const val OAUTH_URL = "$API_URL/oauth/token"
         private const val LOGIN_URL = "$BASE_URL/oauth/authorize"
         const val POSTERS_URL = "https://simkl.in/posters/"
 
         private const val REDIRECT_URL = "anikku://simkl-auth"
+
+        fun trackUrl(type: String, remoteId: Long): String = "$BASE_URL/$type/$remoteId"
+
+        /**
+         * Extracts the media type (`anime`, `tv` or `movies`) from a Simkl URL.
+         *
+         * Accepts both absolute URLs (e.g. `https://simkl.com/anime/12345`) and legacy relative
+         * values persisted by older versions (e.g. `/anime/12345`).
+         */
+        fun mediaTypeOf(url: String): String {
+            val type = url.toUri()
+                .pathSegments
+                .firstOrNull { it.isNotBlank() }
+            return when (type) {
+                "anime", "tv", "movies" -> type
+                else -> {
+                    logcat(LogPriority.WARN) { "Unexpected Simkl URL, falling back to anime: $url" }
+                    "anime"
+                }
+            }
+        }
 
         fun authUrl(): Uri =
             LOGIN_URL.toUri().buildUpon()

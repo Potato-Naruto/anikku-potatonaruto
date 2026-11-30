@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.data.track.simkl.dto
 
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.TrackerManager
+import eu.kanade.tachiyomi.data.track.simkl.SimklApi
 import eu.kanade.tachiyomi.data.track.simkl.toTrackStatus
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -49,7 +50,7 @@ data class SimklSyncItem(
             }
             score = userRating?.toDouble() ?: 0.0
             status = toTrackStatus(statusString)
-            tracking_url = "/$type/${resultData.ids.simkl}"
+            tracking_url = SimklApi.trackUrl(type, resultData.ids.simkl)
         }
     }
 
