@@ -29,6 +29,13 @@ fun LogoHeader() {
         AppIcon.ANIKUN3 -> painterResource(R.drawable.ic_launcher_monochrome_anikun_3)
         AppIcon.ONIGIRI1 -> painterResource(R.drawable.ic_launcher_monochrome_onigiri)
         AppIcon.ONIGIRI2 -> painterResource(R.drawable.ic_launcher_monochrome_onigiri)
+        AppIcon.DOLPHIN -> painterResource(R.mipmap.ic_launcher_dolphin)
+        AppIcon.MANGEKYOU -> painterResource(R.mipmap.ic_launcher_mangekyou)
+        AppIcon.NARDO -> painterResource(R.mipmap.ic_launcher_nardo)
+        AppIcon.PIKACHU -> painterResource(R.mipmap.ic_launcher_pikachu)
+        AppIcon.SASUKE1 -> painterResource(R.mipmap.ic_launcher_sasuke_1)
+        AppIcon.SASUKE2 -> painterResource(R.mipmap.ic_launcher_sasuke_2)
+        AppIcon.SASUKE3 -> painterResource(R.mipmap.ic_launcher_sasuke_3)
     }
     // KMK <--
     Column(

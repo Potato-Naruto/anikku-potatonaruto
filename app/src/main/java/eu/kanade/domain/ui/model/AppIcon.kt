@@ -11,6 +11,13 @@ enum class AppIcon(val aliasName: String) {
     ANIKUN3("eu.kanade.tachiyomi.ui.main.MainActivityAnikun3"),
     ONIGIRI1("eu.kanade.tachiyomi.ui.main.MainActivityOnigiri1"),
     ONIGIRI2("eu.kanade.tachiyomi.ui.main.MainActivityOnigiri2"),
+    DOLPHIN("eu.kanade.tachiyomi.ui.main.MainActivityDolphin"),
+    MANGEKYOU("eu.kanade.tachiyomi.ui.main.MainActivityMangekyou"),
+    NARDO("eu.kanade.tachiyomi.ui.main.MainActivityNardo"),
+    PIKACHU("eu.kanade.tachiyomi.ui.main.MainActivityPikachu"),
+    SASUKE1("eu.kanade.tachiyomi.ui.main.MainActivitySasuke1"),
+    SASUKE2("eu.kanade.tachiyomi.ui.main.MainActivitySasuke2"),
+    SASUKE3("eu.kanade.tachiyomi.ui.main.MainActivitySasuke3"),
 }
 
 fun setAppIcon(context: Context, appIcon: AppIcon) {

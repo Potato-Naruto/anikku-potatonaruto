@@ -53,7 +53,6 @@ import eu.kanade.tachiyomi.data.track.anilist.AnilistApi
 import eu.kanade.tachiyomi.data.track.bangumi.BangumiApi
 import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeListApi
 import eu.kanade.tachiyomi.data.track.shikimori.ShikimoriApi
-import eu.kanade.tachiyomi.data.track.simkl.SimklApi
 import eu.kanade.tachiyomi.util.system.openInBrowser
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
@@ -192,7 +191,7 @@ object SettingsTrackingScreen : SearchableSettings {
                         tracker = trackerManager.simkl,
                         login = {
                             context.openInBrowser(
-                                SimklApi.authUrl(),
+                                trackerManager.simkl.beginAuth(),
                                 forceDefaultBrowser = true,
                             )
                         },

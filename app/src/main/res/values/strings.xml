@@ -7,4 +7,11 @@
     <string name="app_icon_anikun_3" translatable="false">Anikun 3</string>
     <string name="app_icon_onigiri_1" translatable="false">Onigiri 1</string>
     <string name="app_icon_onigiri_2" translatable="false">Onigiri 2</string>
+    <string name="app_icon_dolphin" translatable="false">Dolphin</string>
+    <string name="app_icon_mangekyou" translatable="false">Eternal Mangekyou</string>
+    <string name="app_icon_nardo" translatable="false">Naruto</string>
+    <string name="app_icon_pikachu" translatable="false">Pikachu</string>
+    <string name="app_icon_sasuke_1" translatable="false">Sasuke 1</string>
+    <string name="app_icon_sasuke_2" translatable="false">Sasuke 2</string>
+    <string name="app_icon_sasuke_3" translatable="false">Sasuke 3</string>
 </resources>

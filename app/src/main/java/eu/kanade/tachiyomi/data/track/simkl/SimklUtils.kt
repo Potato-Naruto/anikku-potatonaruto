@@ -6,7 +6,8 @@ fun Track.toSimklStatus() = when (status) {
     Simkl.WATCHING -> "watching"
     Simkl.COMPLETED -> "completed"
     Simkl.ON_HOLD -> "hold"
-    Simkl.NOT_INTERESTING -> "notinteresting"
+    // "notinteresting" is the legacy spelling used by old client_ids; new apps must send "dropped".
+    Simkl.NOT_INTERESTING -> "dropped"
     Simkl.PLAN_TO_WATCH -> "plantowatch"
     else -> throw NotImplementedError("Unknown status: $status")
 }

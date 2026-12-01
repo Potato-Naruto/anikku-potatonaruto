@@ -24,3 +24,5 @@ local.properties
 *.keystore
 keystore.properties
 app/standard/preview/*
+# ANK: source art for launcher icons (built mipmaps live in app/src/main/res)
+icons/
