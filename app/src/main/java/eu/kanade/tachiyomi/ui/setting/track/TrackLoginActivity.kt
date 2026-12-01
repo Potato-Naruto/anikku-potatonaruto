@@ -27,7 +27,7 @@ class TrackLoginActivity : BaseOAuthLoginActivity() {
                     "bangumi-auth" -> handleBangumi(data["code"])
                     "myanimelist-auth" -> handleMyAnimeList(data["code"])
                     "shikimori-auth" -> handleShikimori(data["code"])
-                    "simkl-auth" -> handleSimkl(data["code"])
+                    "simkl-auth" -> handleSimkl(data)
                 }
             } finally {
                 returnToSettings()
@@ -67,9 +67,12 @@ class TrackLoginActivity : BaseOAuthLoginActivity() {
         }
     }
 
-    private suspend fun handleSimkl(code: String?) {
-        if (code != null) {
-            trackerManager.simkl.login(code)
+    private suspend fun handleSimkl(data: Map<String, String?>) {
+        val code = data["code"]
+        val state = data["state"]
+        // RFC 9207: reject a callback that did not come from Simkl (mix-up protection).
+        if (data["iss"] == "https://simkl.com" && code != null && state != null) {
+            trackerManager.simkl.loginWithCode(code, state)
         } else {
             trackerManager.simkl.logout()
         }

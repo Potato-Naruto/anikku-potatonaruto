@@ -20,4 +20,9 @@ local.properties
 /app/client_secrets.json
 /app/google-services.json
 *.jks
+# ANK: release signing material must never be committed
+*.keystore
+keystore.properties
 app/standard/preview/*
+# ANK: source art for launcher icons (built mipmaps live in app/src/main/res)
+icons/

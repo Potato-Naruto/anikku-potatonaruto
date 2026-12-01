@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background_nardo">#FF6D00</color>
+    <color name="ic_launcher_background_mangekyou">#B71C1C</color>
+    <color name="ic_launcher_background_pikachu">#FFC107</color>
+    <color name="ic_launcher_background_dolphin">#1E88E5</color>
+    <color name="ic_launcher_background_sasuke_1">#1F1147</color>
+    <color name="ic_launcher_background_sasuke_3">#2B2B2B</color>
+    <color name="ic_launcher_background_sasuke_2">#4A0E1C</color>
+</resources>

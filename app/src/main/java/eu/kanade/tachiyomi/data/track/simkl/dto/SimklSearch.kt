@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.data.track.simkl.dto
 
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import eu.kanade.tachiyomi.data.track.simkl.SimklApi
 import eu.kanade.tachiyomi.data.track.simkl.SimklApi.Companion.POSTERS_URL
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -29,7 +30,7 @@ data class SimklSearchResult(
             total_episodes = epCount ?: 1
             cover_url = poster?.let { "$POSTERS_URL${it}_m.webp" } ?: ""
             summary = allTitles?.joinToString("\n", prefix = "All titles:\n") ?: ""
-            tracking_url = url
+            tracking_url = SimklApi.trackUrl(SimklApi.mediaTypeOf(url), ids.simklId)
             publishing_status = this@SimklSearchResult.status ?: "ended"
             publishing_type = type ?: fallbackType
             start_date = year?.toString() ?: ""
