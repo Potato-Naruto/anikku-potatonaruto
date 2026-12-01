@@ -252,6 +252,7 @@ object SettingsAppearanceScreen : SearchableSettings {
                 AppIcon.SASUKE1 to context.getString(R.string.app_icon_sasuke_1),
                 AppIcon.SASUKE2 to context.getString(R.string.app_icon_sasuke_2),
                 AppIcon.SASUKE3 to context.getString(R.string.app_icon_sasuke_3),
+                AppIcon.CINNAMOROLL to context.getString(R.string.app_icon_cinnamoroll),
             ).toImmutableMap()
         }
         // KMK <--
