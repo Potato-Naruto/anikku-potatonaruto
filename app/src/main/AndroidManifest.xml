@@ -329,6 +329,22 @@
             </intent-filter>
         </activity-alias>
 
+        <activity-alias
+            android:name=".ui.main.MainActivityCinnamoroll"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_cinnamoroll"
+            android:banner="@mipmap/ic_banner"
+            android:label="@string/app_name"
+            android:targetActivity=".ui.main.MainActivity">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+
         <activity
             android:name=".crash.CrashActivity"
             android:exported="false"

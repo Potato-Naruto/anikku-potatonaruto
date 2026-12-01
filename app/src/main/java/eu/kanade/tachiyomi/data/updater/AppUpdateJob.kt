@@ -13,7 +13,10 @@ import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.util.system.notificationManager
 import eu.kanade.tachiyomi.util.system.updaterEnabled
 import exh.log.xLogE
+import exh.source.ExhPreferences
 import kotlinx.coroutines.coroutineScope
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import java.util.concurrent.TimeUnit
 
 class AppUpdateJob(private val context: Context, workerParams: WorkerParameters) :
@@ -21,7 +24,9 @@ class AppUpdateJob(private val context: Context, workerParams: WorkerParameters)
 
     override suspend fun doWork(): Result = coroutineScope {
         try {
-            if (!updaterEnabled) {
+            val autoUpdateOff = Injekt.get<ExhPreferences>().appAutoUpdateMode().get() ==
+                ExhPreferences.AUTO_UPDATE_OFF
+            if (!updaterEnabled || autoUpdateOff) {
                 cancelTask(context)
                 return@coroutineScope Result.success()
             }
@@ -42,8 +47,20 @@ class AppUpdateJob(private val context: Context, workerParams: WorkerParameters)
         private const val TAG = "AppUpdateChecker"
 
         fun setupTask(context: Context) {
+            val mode = Injekt.get<ExhPreferences>().appAutoUpdateMode().get()
+            if (mode == ExhPreferences.AUTO_UPDATE_OFF) {
+                cancelTask(context)
+                return
+            }
+
             val constraints = Constraints.Builder()
-                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .setRequiredNetworkType(
+                    if (mode == ExhPreferences.AUTO_UPDATE_WIFI) {
+                        NetworkType.UNMETERED
+                    } else {
+                        NetworkType.CONNECTED
+                    },
+                )
                 .build()
 
             val request = PeriodicWorkRequestBuilder<AppUpdateJob>(
