@@ -5,12 +5,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -33,13 +35,8 @@ fun LogoHeader() {
         AppIcon.ANIKUN3 -> painterResource(R.drawable.ic_launcher_monochrome_anikun_3)
         AppIcon.ONIGIRI1 -> painterResource(R.drawable.ic_launcher_monochrome_onigiri)
         AppIcon.ONIGIRI2 -> painterResource(R.drawable.ic_launcher_monochrome_onigiri)
-        AppIcon.DOLPHIN -> painterResource(R.drawable.ic_logo_dolphin)
         AppIcon.MANGEKYOU -> painterResource(R.drawable.ic_logo_mangekyou)
-        AppIcon.NARDO -> painterResource(R.drawable.ic_logo_nardo)
         AppIcon.PIKACHU -> painterResource(R.drawable.ic_logo_pikachu)
-        AppIcon.SASUKE1 -> painterResource(R.drawable.ic_logo_sasuke_1)
-        AppIcon.SASUKE2 -> painterResource(R.drawable.ic_logo_sasuke_2)
-        AppIcon.SASUKE3 -> painterResource(R.drawable.ic_logo_sasuke_3)
         AppIcon.CINNAMOROLL -> painterResource(R.drawable.ic_logo_cinnamoroll)
     }
     val isRaster = appIcon !in setOf(
@@ -63,7 +60,8 @@ fun LogoHeader() {
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .padding(vertical = 56.dp)
-                    .size(64.dp),
+                    .size(64.dp)
+                    .clip(CircleShape),
             )
         } else {
             Icon(

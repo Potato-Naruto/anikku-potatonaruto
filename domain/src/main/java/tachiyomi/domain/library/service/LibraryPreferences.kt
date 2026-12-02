@@ -30,6 +30,18 @@ class LibraryPreferences(
         LibrarySort.Serializer::deserialize,
     )
 
+    // ANK: Simkl recently-watched cache, serialized as newline-separated "simklId:epochMillis".
+    fun simklLastWatchedCache() = preferenceStore.getString("simkl_last_watched", "")
+
+    // ANK: last successful Simkl auto-add timestamp (ISO-8601), used as the next `date_from`.
+    fun simklActivitiesSnapshot() = preferenceStore.getString("simkl_activities_snapshot", "")
+
+    // ANK: auto-add to library
+    fun autoAddOnWatch() = preferenceStore.getBoolean("ank_auto_add_on_watch", false)
+    fun autoAddSimkl() = preferenceStore.getBoolean("ank_auto_add_simkl", false)
+    fun simklAutoAddExtensions() = preferenceStore.getStringSet("ank_simkl_auto_add_extensions", emptySet())
+    fun simklAutoAddSeen() = preferenceStore.getStringSet("ank_simkl_auto_add_seen", emptySet())
+
     // Random Sort Seed
 
     fun randomSortSeed() = preferenceStore.getInt("library_random_anime_sort_seed", 0)

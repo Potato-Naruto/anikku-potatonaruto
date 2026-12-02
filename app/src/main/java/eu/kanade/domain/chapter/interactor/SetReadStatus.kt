@@ -1,6 +1,7 @@
 package eu.kanade.domain.chapter.interactor
 
 import eu.kanade.domain.download.interactor.DeleteDownload
+import eu.kanade.domain.manga.interactor.EnsureAnimeInLibrary
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
 import eu.kanade.tachiyomi.ui.library.LibraryScreenModel
 import eu.kanade.tachiyomi.ui.manga.MangaScreenModel
@@ -14,6 +15,7 @@ import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.download.service.DownloadPreferences
+import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.MangaRepository
 
@@ -25,6 +27,10 @@ class SetReadStatus(
     // SY -->
     private val getMergedChaptersByMangaId: GetMergedChaptersByMangaId,
     // SY <--
+    // ANK -->
+    private val ensureAnimeInLibrary: EnsureAnimeInLibrary,
+    private val libraryPreferences: LibraryPreferences,
+    // ANK <--
 ) {
 
     private val mapper = { chapter: Chapter, read: Boolean ->
@@ -72,6 +78,13 @@ class SetReadStatus(
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e)
             return@withNonCancellableContext Result.InternalError(e)
+        }
+
+        // ANK: add anime to the library when episodes are marked watched
+        if (read && libraryPreferences.autoAddOnWatch().get()) {
+            chaptersToUpdate.map { it.mangaId }.distinct().forEach { mangaId ->
+                ensureAnimeInLibrary.await(mangaId)
+            }
         }
 
         if (

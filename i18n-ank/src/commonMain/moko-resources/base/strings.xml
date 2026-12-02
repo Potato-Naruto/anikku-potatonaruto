@@ -256,4 +256,16 @@
     <string name="pref_updates_status_title">Status</string>
     <string name="pref_current_version">Current version</string>
     <string name="pref_open_releases_page">Open releases page</string>
+
+    <!-- ANK: library auto-add -->
+    <string name="action_sort_simkl_last_watched">Simkl recently watched</string>
+    <string name="pref_category_auto_add">Auto-add to library</string>
+    <string name="pref_auto_add_on_watch">Add watched episodes</string>
+    <string name="pref_auto_add_on_watch_summary">Add an anime to your library when you finish an episode</string>
+    <string name="pref_auto_add_simkl">Add from Simkl</string>
+    <string name="pref_auto_add_simkl_summary">Add anime recently watched on Simkl</string>
+    <string name="pref_auto_add_simkl_not_connected">Connect Simkl in tracking settings to use this</string>
+    <string name="pref_auto_add_extensions">Search these sources</string>
+    <string name="pref_auto_add_extensions_summary">Tried in order when matching a Simkl title</string>
+    <string name="pref_auto_add_extensions_dialog_title">Match sources</string>
 </resources>

@@ -42,6 +42,9 @@ data class SimklSyncItem(
     val watchedEpisodesCount: Double? = null,
     @SerialName("user_rating")
     val userRating: Int? = null,
+    // ANK: when the item was last watched on Simkl (ISO-8601)
+    @SerialName("last_watched_at")
+    val lastWatchedAt: String? = null,
 ) {
     fun toTrack(typeName: String, type: String, statusString: String): Track? {
         val resultData = getFromType(typeName) ?: return null
@@ -69,12 +72,20 @@ data class SimklSyncItem(
             else -> null
         }
     }
+
+    // ANK: last-watched timestamp in epoch millis, reading the item or its nested show/movie.
+    fun lastWatchedAtMillis(): Long? =
+        (lastWatchedAt ?: show?.lastWatchedAt ?: movie?.lastWatchedAt)
+            ?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
 }
 
 @Serializable
 data class SimklSyncResultItem(
     val title: String,
     val ids: SimklSyncResultIds,
+    // ANK: some responses nest the timestamp inside the item
+    @SerialName("last_watched_at")
+    val lastWatchedAt: String? = null,
 )
 
 @Serializable

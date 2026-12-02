@@ -620,6 +620,28 @@ class LibraryScreenModel(
             }
         }
 
+        // ANK: Simkl recently-watched timestamps, joined via the Simkl track's remote id.
+        val simklLastWatched: Map<Long, Long> by lazy {
+            val cache = libraryPreferences.simklLastWatchedCache().get()
+            if (cache.isBlank()) return@lazy emptyMap()
+            val remoteToTime = cache.lineSequence()
+                .mapNotNull { line ->
+                    val index = line.indexOf(':')
+                    if (index <= 0) return@mapNotNull null
+                    val remoteId = line.substring(0, index).toLongOrNull() ?: return@mapNotNull null
+                    val time = line.substring(index + 1).toLongOrNull() ?: return@mapNotNull null
+                    remoteId to time
+                }
+                .toMap()
+            buildMap {
+                for ((animeId, tracks) in trackMap) {
+                    val track = tracks.firstOrNull { it.trackerId == TrackerManager.SIMKL } ?: continue
+                    val time = remoteToTime[track.remoteId] ?: continue
+                    put(animeId, time)
+                }
+            }
+        }
+
         fun LibrarySort.comparator(): Comparator<LibraryItem> = Comparator { manga1, manga2 ->
             // SY -->
             // Use groupSort when provided, otherwise use the sort from the category
@@ -671,6 +693,17 @@ class LibraryScreenModel(
                 }
                 LibrarySort.Type.Random -> {
                     error("Why Are We Still Here? Just To Suffer?")
+                }
+                // ANK: Simkl recently watched (missing values sort last)
+                LibrarySort.Type.SimklLastWatched -> {
+                    val time1 = simklLastWatched[manga1.id]
+                    val time2 = simklLastWatched[manga2.id]
+                    when {
+                        time1 == time2 -> 0
+                        time1 == null -> if (sort.isAscending) 1 else -1
+                        time2 == null -> if (sort.isAscending) -1 else 1
+                        else -> time1.compareTo(time2)
+                    }
                 }
                 // SY -->
                 LibrarySort.Type.TagList -> {

@@ -32,6 +32,8 @@ data class LibrarySort(
         data object DateAdded : Type(0b00011100)
         data object TrackerMean : Type(0b00100000)
         data object AiringTime : Type(0b00110000)
+        // ANK: Simkl recently watched
+        data object SimklLastWatched : Type(0b00101000)
         data object Random : Type(0b00111100)
 
         // SY -->
@@ -84,6 +86,8 @@ data class LibrarySort(
                 Type.DateAdded,
                 Type.TrackerMean,
                 Type.AiringTime,
+                // ANK: Simkl recently watched
+                Type.SimklLastWatched,
                 // SY -->
                 Type.TagList,
                 // SY <--
@@ -116,6 +120,8 @@ data class LibrarySort(
                     "DATE_ADDED" -> Type.DateAdded
                     "TRACKER_MEAN" -> Type.TrackerMean
                     "AIRING_TIME" -> Type.AiringTime
+                    // ANK: Simkl recently watched
+                    "SIMKL_LAST_WATCHED" -> Type.SimklLastWatched
                     // SY -->
                     "TAG_LIST" -> Type.TagList
                     // SY <--
@@ -142,6 +148,8 @@ data class LibrarySort(
             Type.DateAdded -> "DATE_ADDED"
             Type.TrackerMean -> "TRACKER_MEAN"
             Type.AiringTime -> "AIRING_TIME"
+            // ANK: Simkl recently watched
+            Type.SimklLastWatched -> "SIMKL_LAST_WATCHED"
             // SY -->
             Type.TagList -> "TAG_LIST"
             // SY <--

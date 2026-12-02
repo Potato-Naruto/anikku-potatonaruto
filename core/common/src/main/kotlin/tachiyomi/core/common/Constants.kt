@@ -3,8 +3,14 @@ package tachiyomi.core.common
 object Constants {
     const val SPONSOR = "https://github.com/sponsors/cuong-tran"
 
-    const val URL_HELP = "https://anikku-app.github.io/docs/guides/troubleshooting"
-    const val URL_HELP_UPCOMING = "https://anikku-app.github.io/docs/faq/updates/upcoming"
+    // ANK: branding
+    const val AUTHOR = "Potato Naruto"
+    const val DISCORD_HANDLE = "potato_naruto"
+    const val GITHUB_URL = "https://github.com/Potato-Naruto/anikku-potatonaruto"
+    const val DOCS_URL = GITHUB_URL
+
+    const val URL_HELP = DOCS_URL
+    const val URL_HELP_UPCOMING = DOCS_URL
 
     const val ANIME_EXTRA = "anime"
 

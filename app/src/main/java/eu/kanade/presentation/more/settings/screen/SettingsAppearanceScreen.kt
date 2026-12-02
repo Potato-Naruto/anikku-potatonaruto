@@ -245,13 +245,8 @@ object SettingsAppearanceScreen : SearchableSettings {
                 AppIcon.ANIKUN3 to context.getString(R.string.app_icon_anikun_3),
                 AppIcon.ONIGIRI1 to context.getString(R.string.app_icon_onigiri_1),
                 AppIcon.ONIGIRI2 to context.getString(R.string.app_icon_onigiri_2),
-                AppIcon.DOLPHIN to context.getString(R.string.app_icon_dolphin),
                 AppIcon.MANGEKYOU to context.getString(R.string.app_icon_mangekyou),
-                AppIcon.NARDO to context.getString(R.string.app_icon_nardo),
                 AppIcon.PIKACHU to context.getString(R.string.app_icon_pikachu),
-                AppIcon.SASUKE1 to context.getString(R.string.app_icon_sasuke_1),
-                AppIcon.SASUKE2 to context.getString(R.string.app_icon_sasuke_2),
-                AppIcon.SASUKE3 to context.getString(R.string.app_icon_sasuke_3),
                 AppIcon.CINNAMOROLL to context.getString(R.string.app_icon_cinnamoroll),
             ).toImmutableMap()
         }

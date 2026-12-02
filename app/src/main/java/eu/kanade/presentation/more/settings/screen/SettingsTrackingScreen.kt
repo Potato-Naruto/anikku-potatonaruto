@@ -81,7 +81,7 @@ object SettingsTrackingScreen : SearchableSettings {
     @Composable
     override fun RowScope.AppBarAction() {
         val uriHandler = LocalUriHandler.current
-        IconButton(onClick = { uriHandler.openUri("https://anikku-app.github.io/docs/guides/tracking") }) {
+        IconButton(onClick = { uriHandler.openUri(tachiyomi.core.common.Constants.DOCS_URL) }) {
             Icon(
                 imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
                 contentDescription = stringResource(MR.strings.tracking_guide),

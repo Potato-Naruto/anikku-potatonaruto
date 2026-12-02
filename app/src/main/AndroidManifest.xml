@@ -218,42 +218,10 @@
         </activity-alias>
 
         <activity-alias
-            android:name=".ui.main.MainActivityDolphin"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_dolphin"
-            android:banner="@mipmap/ic_banner"
-            android:label="@string/app_name"
-            android:targetActivity=".ui.main.MainActivity">
-
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
             android:name=".ui.main.MainActivityMangekyou"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_mangekyou"
-            android:banner="@mipmap/ic_banner"
-            android:label="@string/app_name"
-            android:targetActivity=".ui.main.MainActivity">
-
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".ui.main.MainActivityNardo"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_nardo"
             android:banner="@mipmap/ic_banner"
             android:label="@string/app_name"
             android:targetActivity=".ui.main.MainActivity">
@@ -271,54 +239,6 @@
             android:exported="true"
             android:icon="@mipmap/ic_launcher_pikachu"
             android:banner="@mipmap/ic_banner"
-            android:label="@string/app_name"
-            android:targetActivity=".ui.main.MainActivity">
-
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".ui.main.MainActivitySasuke1"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_sasuke_1"
-            android:banner="@mipmap/ic_banner_sasuke_1"
-            android:label="@string/app_name"
-            android:targetActivity=".ui.main.MainActivity">
-
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".ui.main.MainActivitySasuke2"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_sasuke_2"
-            android:banner="@mipmap/ic_banner_sasuke_2"
-            android:label="@string/app_name"
-            android:targetActivity=".ui.main.MainActivity">
-
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".ui.main.MainActivitySasuke3"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_sasuke_3"
-            android:banner="@mipmap/ic_banner_sasuke_3"
             android:label="@string/app_name"
             android:targetActivity=".ui.main.MainActivity">
 

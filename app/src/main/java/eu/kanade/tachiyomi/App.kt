@@ -41,6 +41,7 @@ import eu.kanade.domain.SYDomainModule
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.domain.ui.model.ensureAppIconApplied
 import eu.kanade.domain.ui.model.setAppCompatDelegateThemeMode
 import eu.kanade.tachiyomi.core.security.PrivacyPreferences
 import eu.kanade.tachiyomi.crash.CrashActivity
@@ -144,6 +145,18 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         Injekt.importModule(SYPreferenceModule(this))
         Injekt.importModule(SYDomainModule())
         // SY <--
+
+        // ANK: re-apply the launcher icon, otherwise a user upgrading from a removed icon alias
+        // is left with every launcher alias disabled.
+        runCatching {
+            ensureAppIconApplied(this, Injekt.get<UiPreferences>().appIcon().get())
+        }
+
+        // ANK: schedule Simkl recent-watch auto-add.
+        runCatching {
+            eu.kanade.tachiyomi.data.track.simkl.SimklAutoAddJob.setupTask(this)
+            eu.kanade.tachiyomi.data.track.simkl.SimklAutoAddJob.startNow(this)
+        }
 
         setupExhLogging() // EXH logging
         if (!LogcatLogger.isInstalled) {

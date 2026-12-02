@@ -187,6 +187,7 @@ class PlayerViewModel @JvmOverloads constructor(
     private val getIncognitoState: GetIncognitoState = Injekt.get(),
     private val libraryPreferences: LibraryPreferences = Injekt.get(),
     private val syncPreferences: SyncPreferences = Injekt.get(),
+    private val ensureAnimeInLibrary: eu.kanade.domain.manga.interactor.EnsureAnimeInLibrary = Injekt.get(),
     // ANK <--
 ) : AndroidViewModel(context) {
 
@@ -2122,6 +2123,15 @@ class PlayerViewModel @JvmOverloads constructor(
         currentEp.seen = true
         updateTrackEpisodeSeen(currentEp)
         deleteEpisodeIfNeeded(currentEp)
+
+        // ANK: add the anime to the library when an episode is completed
+        if (libraryPreferences.autoAddOnWatch().get()) {
+            anime?.takeIf { !it.favorite }?.let { current ->
+                viewModelScope.launchNonCancellable {
+                    ensureAnimeInLibrary.await(current.id)
+                }
+            }
+        }
 
         val markDuplicateAsSeen = libraryPreferences.markDuplicateReadChapterAsRead().get()
             .contains(LibraryPreferences.MARK_DUPLICATE_CHAPTER_READ_EXISTING)

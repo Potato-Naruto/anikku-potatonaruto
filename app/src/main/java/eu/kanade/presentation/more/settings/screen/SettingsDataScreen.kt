@@ -101,7 +101,7 @@ object SettingsDataScreen : SearchableSettings {
     private fun readResolve(): Any = SettingsDataScreen
 
     val restorePreferenceKeyString = MR.strings.label_backup
-    const val HELP_URL = "https://anikku-app.github.io/docs/faq/storage"
+    const val HELP_URL = tachiyomi.core.common.Constants.DOCS_URL
 
     @ReadOnlyComposable
     @Composable

@@ -385,6 +385,28 @@ class SimklApi(private val client: OkHttpClient) {
         }
     }
 
+    /**
+     * ANK: anime whose Simkl record changed since [dateFrom] (ISO-8601). Used by Simkl auto-add.
+     * When [dateFrom] is null the server returns the full watchlist.
+     */
+    suspend fun getRecentAnimeChanges(dateFrom: String?): SimklSyncResult {
+        return withIOContext {
+            authed {
+                val url = "$API_URL/sync/all-items/anime/all".toUri().buildUpon()
+                    .apply { if (dateFrom != null) appendQueryParameter("date_from", dateFrom) }
+                    .appendQueryParameter("client_id", CLIENT_ID)
+                    .appendQueryParameter("app-name", APP_NAME)
+                    .appendQueryParameter("app-version", APP_VERSION)
+                    .build()
+                with(json) {
+                    authClient.newCall(GET(url.toString()))
+                        .awaitSuccess()
+                        .parseAs<SimklSyncResult>()
+                }
+            }
+        }
+    }
+
     suspend fun getSimklAnimeMetadata(track: DomainTrack): TrackMangaMetadata {
         return withIOContext {
             val type = mediaTypeOf(track.remoteUrl)

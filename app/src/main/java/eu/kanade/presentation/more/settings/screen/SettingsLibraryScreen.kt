@@ -19,6 +19,7 @@ import eu.kanade.presentation.category.visualName
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.widget.TriStateListDialog
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
+import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.ui.category.CategoryScreen
 import eu.kanade.tachiyomi.ui.category.genre.SortTagScreen
 import kotlinx.collections.immutable.persistentListOf
@@ -39,6 +40,7 @@ import tachiyomi.domain.library.service.LibraryPreferences.Companion.DEVICE_NETW
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.DEVICE_ONLY_ON_WIFI
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.MARK_DUPLICATE_CHAPTER_READ_EXISTING
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.MARK_DUPLICATE_CHAPTER_READ_NEW
+import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.i18n.ank.AMR
@@ -71,9 +73,51 @@ object SettingsLibraryScreen : SearchableSettings {
             getSeasonBehaviorGroup(libraryPreferences),
             // <-- AY
             getBehaviorGroup(libraryPreferences),
+            // ANK: auto-add to library
+            getAutoAddGroup(libraryPreferences),
             // SY -->
             getSortingCategory(LocalNavigator.currentOrThrow, libraryPreferences),
             // SY <--
+        )
+    }
+
+    // ANK: auto-add to library
+    @Composable
+    private fun getAutoAddGroup(
+        libraryPreferences: LibraryPreferences,
+    ): Preference.PreferenceGroup {
+        val trackerManager = remember { Injekt.get<TrackerManager>() }
+        val sourceManager = remember { Injekt.get<SourceManager>() }
+        val simklConnected = remember { trackerManager.simkl.isLoggedIn }
+        val sources = remember {
+            sourceManager.getCatalogueSources().associate { it.id.toString() to it.name }
+        }
+
+        return Preference.PreferenceGroup(
+            title = stringResource(AMR.strings.pref_category_auto_add),
+            preferenceItems = persistentListOf(
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = libraryPreferences.autoAddOnWatch(),
+                    title = stringResource(AMR.strings.pref_auto_add_on_watch),
+                    subtitle = stringResource(AMR.strings.pref_auto_add_on_watch_summary),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = libraryPreferences.autoAddSimkl(),
+                    title = stringResource(AMR.strings.pref_auto_add_simkl),
+                    subtitle = if (simklConnected) {
+                        stringResource(AMR.strings.pref_auto_add_simkl_summary)
+                    } else {
+                        stringResource(AMR.strings.pref_auto_add_simkl_not_connected)
+                    },
+                    enabled = simklConnected,
+                ),
+                Preference.PreferenceItem.MultiSelectListPreference(
+                    preference = libraryPreferences.simklAutoAddExtensions(),
+                    entries = sources.toImmutableMap(),
+                    title = stringResource(AMR.strings.pref_auto_add_extensions),
+                    enabled = simklConnected,
+                ),
+            ),
         )
     }
 

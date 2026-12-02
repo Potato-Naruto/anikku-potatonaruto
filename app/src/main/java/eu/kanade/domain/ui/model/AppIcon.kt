@@ -11,13 +11,8 @@ enum class AppIcon(val aliasName: String) {
     ANIKUN3("eu.kanade.tachiyomi.ui.main.MainActivityAnikun3"),
     ONIGIRI1("eu.kanade.tachiyomi.ui.main.MainActivityOnigiri1"),
     ONIGIRI2("eu.kanade.tachiyomi.ui.main.MainActivityOnigiri2"),
-    DOLPHIN("eu.kanade.tachiyomi.ui.main.MainActivityDolphin"),
     MANGEKYOU("eu.kanade.tachiyomi.ui.main.MainActivityMangekyou"),
-    NARDO("eu.kanade.tachiyomi.ui.main.MainActivityNardo"),
     PIKACHU("eu.kanade.tachiyomi.ui.main.MainActivityPikachu"),
-    SASUKE1("eu.kanade.tachiyomi.ui.main.MainActivitySasuke1"),
-    SASUKE2("eu.kanade.tachiyomi.ui.main.MainActivitySasuke2"),
-    SASUKE3("eu.kanade.tachiyomi.ui.main.MainActivitySasuke3"),
     CINNAMOROLL("eu.kanade.tachiyomi.ui.main.MainActivityCinnamoroll"),
 }
 
@@ -42,5 +37,22 @@ fun setAppIcon(context: Context, appIcon: AppIcon) {
             newState,
             PackageManager.DONT_KILL_APP,
         )
+    }
+}
+
+/**
+ * Re-applies the persisted launcher icon on startup.
+ *
+ * Icons removed from [AppIcon] are also removed from the manifest, so a user who had one of them
+ * selected would be left with every launcher alias disabled and the app would vanish from their
+ * launcher. The enum preference already falls back to [AppIcon.DEFAULT] for unknown values, so
+ * this only has to make sure the fallback alias is actually enabled.
+ */
+fun ensureAppIconApplied(context: Context, appIcon: AppIcon) {
+    val pm = context.packageManager
+    val component = ComponentName(context.packageName, appIcon.aliasName)
+    val state = pm.getComponentEnabledSetting(component)
+    if (state != PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
+        setAppIcon(context, appIcon)
     }
 }

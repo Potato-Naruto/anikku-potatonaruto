@@ -266,6 +266,8 @@ private fun ColumnScope.SortPage(
             MR.strings.action_sort_date_added to LibrarySort.Type.DateAdded,
             trackerMeanPair,
             AYMR.strings.action_sort_airing_time to LibrarySort.Type.AiringTime,
+            // ANK: Simkl recently watched
+            AMR.strings.action_sort_simkl_last_watched to LibrarySort.Type.SimklLastWatched,
             // SY -->
             tagSortPair,
             // SY <--
