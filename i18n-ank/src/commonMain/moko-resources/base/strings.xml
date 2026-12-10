@@ -3,6 +3,9 @@
     <string name="pref_app_icon">App icon</string>
     <string name="pref_app_icon_toast">App icon changed to %s</string>
     <string name="episode_progress_short">%1$s/%2$s</string>
+    <!-- ANK -->
+    <string name="continue_watching">Continue watching</string>
+    <string name="continue_watching_empty">Nothing to resume yet. Start watching an episode and it will show up here.</string>
 
     <!-- Torrent -->
     <string name="install_amnis">Amnis Player needs to be installed</string>
@@ -99,6 +102,8 @@
     <string name="cast_subtitle_border_raised">Raised</string>
     <string name="cast_subtitle_border_depressed">Depressed</string>
     <string name="cast_connection_error">Connection Error</string>
+    <string name="cast_desktop_unreachable">Cannot reach Anikku Desktop. Open the desktop app and try again.</string>
+    <string name="cast_desktop_unsupported_video">This video cannot be sent to the desktop player.</string>
     <string name="login_failed">Failed to login</string>
 
     <!-- Seasons -->
@@ -259,6 +264,11 @@
 
     <!-- ANK: library auto-add -->
     <string name="action_sort_simkl_last_watched">Simkl recently watched</string>
+    <string name="google_drive_not_configured">Google Drive sign-in isn\'t configured in this build</string>
+    <string name="google_drive_login_port_busy">Port 8130 is already in use, so sign-in can\'t listen for Google\'s reply. Close the app using it and try again</string>
+    <string name="google_drive_login_timed_out">Google sign-in timed out before the browser came back</string>
+    <string name="google_drive_client_deleted">Google deleted the OAuth client this build signs in with (deleted_client), so it rejects every account. In the Google Cloud Console create a new OAuth client of type \"Web application\", add http://127.0.0.1:8130/oauth2redirect as an authorized redirect URI, put its client_id and client_secret into client_secrets.json, then rebuild</string>
+    <string name="google_drive_login_blocked">Google didn\'t finish signing in. If the page said \"Access blocked\", add this exact account under Test users in the Google Cloud Console (OAuth consent screen → Audience), then sign in again and pick it in the account chooser</string>
     <string name="pref_category_auto_add">Auto-add to library</string>
     <string name="pref_auto_add_on_watch">Add watched episodes</string>
     <string name="pref_auto_add_on_watch_summary">Add an anime to your library when you finish an episode</string>
@@ -268,4 +278,39 @@
     <string name="pref_auto_add_extensions">Search these sources</string>
     <string name="pref_auto_add_extensions_summary">Tried in order when matching a Simkl title</string>
     <string name="pref_auto_add_extensions_dialog_title">Match sources</string>
+
+    <!-- ANK: Google account sync -->
+    <string name="pref_account_sync_group">Google account</string>
+    <string name="pref_account_sync_sign_in">Sign in with Google</string>
+    <string name="pref_account_sync_sign_in_summ">Sign in on your phone and on the desktop app, and both keep resuming at the same place on any network</string>
+    <string name="pref_account_sync_signed_in">Signed in as %1$s</string>
+    <string name="pref_account_sync_enabled">Sync progress with my account</string>
+    <string name="pref_account_sync_enabled_summ">Keep phone and desktop watch progress in sync through Google Drive</string>
+    <string name="pref_account_sync_now">Sync now</string>
+    <string name="pref_account_sync_now_summ">Send this phone\'s progress and bring back what the desktop watched</string>
+    <string name="pref_account_sync_now_done">Progress synced with your account</string>
+    <string name="pref_account_sync_now_none">Already up to date</string>
+    <string name="pref_account_sync_never">Not synced yet</string>
+    <string name="pref_account_sync_sign_out">Sign out</string>
+    <string name="pref_account_sync_signed_out">Signed out of Google</string>
+    <string name="pref_account_sync_needs_sign_in">Sign in with Google first</string>
+
+    <!-- ANK: desktop app sync -->
+    <string name="pref_desktop_sync_group">Desktop app</string>
+    <string name="pref_desktop_sync_enabled">Send progress to desktop</string>
+    <string name="pref_desktop_sync_enabled_summ">Share watch progress with Anikku on your computer</string>
+    <string name="pref_desktop_sync_host">Desktop address</string>
+    <string name="pref_desktop_sync_host_summ">Found automatically on your Wi-Fi. Set an address only to override it.</string>
+    <string name="pref_desktop_sync_discover">Find desktop now</string>
+    <string name="pref_desktop_sync_discover_summ">Look for Anikku Desktop on this Wi-Fi</string>
+    <string name="pref_desktop_sync_discover_found">Anikku Desktop found on this Wi-Fi</string>
+    <string name="pref_desktop_sync_discover_none">No Anikku Desktop found. Open the desktop app on the same Wi-Fi and try again.</string>
+    <string name="pref_desktop_sync_port">Desktop port</string>
+    <string name="pref_desktop_sync_port_summ">Must match the port in the desktop app (default 8585)</string>
+    <string name="pref_desktop_mirror_cast">Play episodes on desktop</string>
+    <string name="pref_desktop_mirror_cast_summ">Play the episode you start here on the desktop, at the same position. Streams play directly; downloaded episodes are shared from this phone over Wi-Fi</string>
+    <string name="pref_desktop_sync_pull">Sync progress from desktop</string>
+    <string name="pref_desktop_sync_pull_summ">Bring episodes started on the desktop app into your library</string>
+    <string name="pref_desktop_sync_pull_done">Progress from the desktop app synced</string>
+    <string name="pref_desktop_sync_pull_none">Nothing new from the desktop app</string>
 </resources>
