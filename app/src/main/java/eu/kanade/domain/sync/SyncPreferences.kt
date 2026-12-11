@@ -154,9 +154,10 @@ class SyncPreferences(
     // KMK <--
 
     // ANK -->
+    // ANK: on by default, so progress reaches the desktop app without any setup.
     fun desktopSyncEnabled() = preferenceStore.getBoolean(
         Preference.appStateKey("pref_desktop_sync_enabled"),
-        false,
+        true,
     )
     fun desktopSyncHost() = preferenceStore.getString("desktop_sync_host", "")
     fun desktopSyncPort() = preferenceStore.getString("desktop_sync_port", "8585")

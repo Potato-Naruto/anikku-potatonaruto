@@ -78,7 +78,8 @@ class PlayerPreferences(
 
     // External player
 
-    fun enableCast() = preferenceStore.getBoolean("pref_enable_cast", false)
+    // ANK: on by default, so a fresh install can cast without visiting settings first.
+    fun enableCast() = preferenceStore.getBoolean("pref_enable_cast", true)
 
     fun alwaysUseExternalPlayer() = preferenceStore.getBoolean(
         "pref_always_use_external_player",
