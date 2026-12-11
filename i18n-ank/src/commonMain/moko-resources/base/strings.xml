@@ -102,6 +102,7 @@
     <string name="cast_subtitle_border_raised">Raised</string>
     <string name="cast_subtitle_border_depressed">Depressed</string>
     <string name="cast_connection_error">Connection Error</string>
+    <string name="cast_desktop_mirror_name">Anikku Desktop (mirror player)</string>
     <string name="cast_desktop_unreachable">Cannot reach Anikku Desktop. Open the desktop app and try again.</string>
     <string name="cast_desktop_unsupported_video">This video cannot be sent to the desktop player.</string>
     <string name="login_failed">Failed to login</string>

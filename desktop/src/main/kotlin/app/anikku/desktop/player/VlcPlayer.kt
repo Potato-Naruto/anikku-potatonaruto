@@ -28,7 +28,7 @@ object VlcRuntime {
  * The AWT [Canvas] VLC renders into is handed to Compose through `SwingPanel`, so the video and
  * the Compose controls share one window instead of opening the system player.
  */
-class VlcDesktopPlayer private constructor() {
+class VlcDesktopPlayer private constructor() : DesktopPlayer {
     private val canvas = Canvas().apply { background = Color.BLACK }
     private var factory: MediaPlayerFactory? = null
     private var mediaPlayer: EmbeddedMediaPlayer? = null
@@ -36,27 +36,27 @@ class VlcDesktopPlayer private constructor() {
     /** Background thread waiting for the canvas to be displayable before playback starts. */
     private var playWaiter: Thread? = null
 
-    var positionMs by mutableStateOf(0L)
+    override var positionMs by mutableStateOf(0L)
         private set
 
-    var durationMs by mutableStateOf(0L)
+    override var durationMs by mutableStateOf(0L)
         private set
 
-    var playing by mutableStateOf(false)
+    override var playing by mutableStateOf(false)
         private set
 
-    var finished by mutableStateOf(false)
+    override var finished by mutableStateOf(false)
         private set
 
-    var errorMessage by mutableStateOf<String?>(null)
+    override var errorMessage by mutableStateOf<String?>(null)
         private set
 
     /** URL and reason behind [errorMessage], so a failed cast can be diagnosed at a glance. */
-    var errorDetail by mutableStateOf<String?>(null)
+    override var errorDetail by mutableStateOf<String?>(null)
         private set
 
     /** True when the last playback failed and can be attempted again. */
-    val canRetry: Boolean
+    override val canRetry: Boolean
         get() = lastMrl != null
 
     private var lastMrl: String? = null
@@ -71,11 +71,11 @@ class VlcDesktopPlayer private constructor() {
     private var castSubtitles: List<PlayerSubtitle> = emptyList()
 
     /** Audio tracks libvlc currently knows about, for the desktop's audio selector. */
-    var audioTracks by mutableStateOf<List<AudioTrack>>(emptyList())
+    override var audioTracks by mutableStateOf<List<AudioTrack>>(emptyList())
         private set
 
     /** Id of the audio track on screen, or [AUDIO_TRACK_AUTO] while libvlc picks one itself. */
-    var selectedAudioId by mutableStateOf(AUDIO_TRACK_AUTO)
+    override var selectedAudioId by mutableStateOf(AUDIO_TRACK_AUTO)
         private set
 
     /**
@@ -100,11 +100,11 @@ class VlcDesktopPlayer private constructor() {
     private var preferredAudioApplied = false
 
     /** Caption tracks libvlc currently knows about, for the desktop's caption selector. */
-    var captionTracks by mutableStateOf<List<CaptionTrack>>(emptyList())
+    override var captionTracks by mutableStateOf<List<CaptionTrack>>(emptyList())
         private set
 
     /** Id of the caption track on screen, or [NO_SUBTITLE_TRACK] when captions are off. */
-    var selectedCaptionId by mutableStateOf(NO_SUBTITLE_TRACK)
+    override var selectedCaptionId by mutableStateOf(NO_SUBTITLE_TRACK)
         private set
 
     /** Caption lines per libvlc track id, parsed from the files the cast sent. */
@@ -231,7 +231,7 @@ class VlcDesktopPlayer private constructor() {
     @Volatile
     private var retrying = false
 
-    val surface: Component
+    override val surface: Component
         get() = canvas
 
     private fun initPlayer() {
@@ -300,15 +300,15 @@ class VlcDesktopPlayer private constructor() {
         }
     }
 
-    fun open(
+    override fun open(
         mrl: String,
         startPositionMs: Long,
         headers: Map<String, String>,
-        subtitles: List<PlayerSubtitle> = emptyList(),
-        style: CaptionStyle = CaptionStyle(),
-        settings: CaptionSettings = CaptionSettings(),
-        audio: List<PlayerAudio> = emptyList(),
-        preferredAudio: String? = null,
+        subtitles: List<PlayerSubtitle>,
+        style: CaptionStyle,
+        settings: CaptionSettings,
+        audio: List<PlayerAudio>,
+        preferredAudio: String?,
     ) {
         if (mediaPlayer == null) return
         captionStyle = style
@@ -462,7 +462,7 @@ class VlcDesktopPlayer private constructor() {
     }
 
     /** Applies the desktop's caption settings, including to a cast that is already playing. */
-    fun applyCaptionSettings(settings: CaptionSettings) {
+    override fun applyCaptionSettings(settings: CaptionSettings) {
         captionSettings = settings
         captionOverlay.setSettings(settings)
         updateCaptionText()
@@ -514,7 +514,7 @@ class VlcDesktopPlayer private constructor() {
      * Lets the caption selector pick up tracks while playback is paused, when libvlc reports no
      * position changes of its own. Cheap: the track list is only read once a second.
      */
-    fun refreshCaptions() = refreshCaptionTracks()
+    override fun refreshCaptions() = refreshCaptionTracks()
 
     /**
      * Reads libvlc's audio tracks so the player can offer an audio selector.
@@ -595,10 +595,10 @@ class VlcDesktopPlayer private constructor() {
         label.startsWith("Track ") && label.removePrefix("Track ").all(Char::isDigit)
 
     /** Lets the audio selector read the track list while playback is paused. */
-    fun refreshAudio() = refreshAudioTracks(force = true)
+    override fun refreshAudio() = refreshAudioTracks(force = true)
 
     /** Switches the audio track, so a dub and the original can be swapped mid-episode. */
-    fun selectAudio(id: Int) {
+    override fun selectAudio(id: Int) {
         val audio = mediaPlayer?.audio() ?: return
         runCatching { audio.setTrack(id) }
         selectedAudioId = id
@@ -758,7 +758,7 @@ class VlcDesktopPlayer private constructor() {
     }
 
     /** Switches the caption track, or turns captions off with [NO_SUBTITLE_TRACK]. */
-    fun selectCaption(id: Int) {
+    override fun selectCaption(id: Int) {
         subtitlesSettled = true
         captionChoice = id
         selectedCaptionId = id
@@ -770,7 +770,7 @@ class VlcDesktopPlayer private constructor() {
         attachRemainingCaptions()
     }
 
-    fun turnCaptionsOff() = selectCaption(NO_SUBTITLE_TRACK)
+    override fun turnCaptionsOff() = selectCaption(NO_SUBTITLE_TRACK)
 
     private fun attachCaptionFile(wanted: PlayerSubtitle) {
         val headers = lastHeaders
@@ -842,7 +842,7 @@ class VlcDesktopPlayer private constructor() {
         url.substringAfterLast('/').substringBefore('?').substringBeforeLast('.')
 
     /** Re-attempts the last failed playback without waiting for another cast from the phone. */
-    fun retry() {
+    override fun retry() {
         val mrl = lastMrl ?: return
         attempt = 0
         retrying = false
@@ -969,12 +969,12 @@ class VlcDesktopPlayer private constructor() {
         waiter.start()
     }
 
-    fun togglePlayPause() {
+    override fun togglePlayPause() {
         val player = mediaPlayer ?: return
         player.controls().setPause(player.status().isPlaying)
     }
 
-    fun seekTo(positionMs: Long) {
+    override fun seekTo(positionMs: Long) {
         val target = positionMs.coerceAtLeast(0L)
         // libvlc does not report a position change while paused, so it is applied here too.
         this.positionMs = target
@@ -1043,12 +1043,12 @@ class VlcDesktopPlayer private constructor() {
     }
 
     /** Volume in percent, so the phone's cast volume slider drives this player. */
-    fun setVolume(percent: Int) {
+    override fun setVolume(percent: Int) {
         volumePercent = percent.coerceIn(0, 100)
         runCatching { mediaPlayer?.audio()?.setVolume(volumePercent) }
     }
 
-    fun release() {
+    override fun release() {
         positionTicker?.cancel()
         positionTicker = null
         playWaiter?.interrupt()

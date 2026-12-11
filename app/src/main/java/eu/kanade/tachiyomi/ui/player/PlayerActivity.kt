@@ -74,6 +74,7 @@ import eu.kanade.tachiyomi.animesource.model.SerializableHoster.Companion.serial
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
 import eu.kanade.tachiyomi.data.connections.discord.PlayerData
+import eu.kanade.tachiyomi.data.desktopsync.ScreenMirrorService
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.data.torrentServer.service.TorrentServerService
@@ -111,6 +112,7 @@ import tachiyomi.core.common.util.system.UrlUtils
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.ank.AMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.util.Calendar
@@ -141,6 +143,28 @@ class PlayerActivity : BaseActivity() {
     // Cast -->
     val castManager: CastManager by lazy { CastManager(this, Injekt.get()) }
     // <-- Cast
+
+    // ANK -->
+    /** Asks for screen capture, then starts mirroring this player to the desktop app. */
+    private val mirrorLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val data = result.data
+        if (result.resultCode == android.app.Activity.RESULT_OK && data != null) {
+            ScreenMirrorService.start(this, result.resultCode, data)
+        } else {
+            toast(AMR.strings.pref_screen_cast_failed)
+        }
+    }
+
+    /**
+     * Casts this player the way Miracast does: this phone keeps playing and the desktop shows the
+     * picture, so a stream the desktop cannot open itself still appears there.
+     */
+    fun mirrorPlayerToDesktop() {
+        mirrorLauncher.launch(ScreenMirrorService.captureIntent(this))
+    }
+    // ANK <--
 
     // AM (CONNECTIONS) -->
     private val connectionsPreferences: ConnectionsPreferences = Injekt.get()

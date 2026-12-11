@@ -86,29 +86,37 @@ fun main() = application {
             if (visible) raise()
         }
         // ANK: fullscreen has to look like a browser's video fullscreen — picture edge to edge, no
-        // title bar, no taskbar. Compose's WindowPlacement.Fullscreen only maximises inside the
-        // work area, and a frame cannot become undecorated once it is on screen, so the frame is
-        // placed so that its *client* area covers the monitor exactly: the caption bar ends up
-        // above the top of the screen and the frame border below the bottom, leaving the picture
-        // and the control bar on screen. Topmost keeps the taskbar underneath.
+        // title bar, no taskbar, no strip of desktop showing along any edge. Compose's
+        // WindowPlacement.Fullscreen only maximises inside the work area, and a frame cannot
+        // become undecorated once it is on screen, so the window is handed to the display itself:
+        // AWT's fullscreen window drops the decorations and covers the monitor exactly, which is
+        // what removes the gap the old bounds workaround left at the bottom. Machines that refuse
+        // exclusive fullscreen fall back to that workaround, which still hides the taskbar.
         LaunchedEffect(state.windowFullscreen) {
+            val device = window.graphicsConfiguration?.device
             if (state.windowFullscreen) {
                 savedBounds = window.bounds
                 savedAlwaysOnTop = window.isAlwaysOnTop
                 window.extendedState = Frame.NORMAL
-                // Read after un-maximising: the frame insets change with the window state.
-                val insets = window.insets
-                val screen = GraphicsEnvironment.getLocalGraphicsEnvironment()
-                    .defaultScreenDevice.defaultConfiguration.bounds
+                val exclusive = device != null &&
+                    runCatching { device.isFullScreenSupported }.getOrDefault(false) &&
+                    runCatching { device.fullScreenWindow = window }.isSuccess
+                if (!exclusive) {
+                    // Read after un-maximising: the frame insets change with the window state.
+                    val insets = window.insets
+                    val screen = GraphicsEnvironment.getLocalGraphicsEnvironment()
+                        .defaultScreenDevice.defaultConfiguration.bounds
+                    window.setBounds(
+                        screen.x - insets.left,
+                        screen.y - insets.top,
+                        screen.width + insets.left + insets.right,
+                        screen.height + insets.top + insets.bottom,
+                    )
+                }
                 window.isAlwaysOnTop = true
-                window.setBounds(
-                    screen.x - insets.left,
-                    screen.y - insets.top,
-                    screen.width + insets.left + insets.right,
-                    screen.height + insets.top + insets.bottom,
-                )
                 raise()
             } else {
+                runCatching { device?.fullScreenWindow = null }
                 window.isAlwaysOnTop = savedAlwaysOnTop
                 savedBounds?.let { window.bounds = it }
                 savedBounds = null

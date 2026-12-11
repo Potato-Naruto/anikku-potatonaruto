@@ -56,8 +56,10 @@ import app.anikku.desktop.AppState
 import app.anikku.desktop.data.Playback
 import app.anikku.desktop.data.RESUME_THRESHOLD_MS
 import app.anikku.desktop.player.AudioTrack
+import app.anikku.desktop.player.DesktopPlayer
+import app.anikku.desktop.player.DesktopPlayers
+import app.anikku.desktop.player.PlayerEngine
 import app.anikku.desktop.player.PlayerRequest
-import app.anikku.desktop.player.VlcDesktopPlayer
 import kotlinx.coroutines.delay
 import java.awt.KeyEventDispatcher
 import java.awt.KeyboardFocusManager
@@ -80,8 +82,11 @@ fun PlayerScreen(
     onBack: () -> Unit,
     onOpen: (PlayerRequest) -> Unit,
 ) {
-    val player = remember(request.mrl) {
-        VlcDesktopPlayer.createOrNull().also { println("[player] create ${request.mrl} -> ${if (it != null) "vlc" else "none"}") }
+    val engine = PlayerEngine.from(state.settings.playerEngine)
+    val player = remember(request.mrl, engine) {
+        DesktopPlayers.create(engine).also {
+            println("[player] create ${request.mrl} -> ${it?.let { _ -> engine.key } ?: "none"}")
+        }
     }
     val series = request.seriesId?.let { id -> state.series.firstOrNull { it.id == id } }
     val episode = series?.episodes?.firstOrNull { it.key == request.episodeKey }
@@ -332,7 +337,7 @@ fun PlayerScreen(
 @Composable
 private fun PlayerControls(
     request: PlayerRequest,
-    player: VlcDesktopPlayer,
+    player: DesktopPlayer,
     seekPreview: Long?,
     onSeekPreview: (Long?) -> Unit,
     onBack: () -> Unit,
@@ -453,7 +458,7 @@ private fun PlayerControls(
  * per track. The phone's track is applied on arrival, so this starts on the dub it was playing.
  */
 @Composable
-private fun AudioSelector(player: VlcDesktopPlayer, open: Boolean, onToggle: () -> Unit) {
+private fun AudioSelector(player: DesktopPlayer, open: Boolean, onToggle: () -> Unit) {
     // Casts arrive paused sometimes, and libvlc only lists the tracks once the stream is parsed,
     // so the list is re-read here instead of waiting for playback.
     LaunchedEffect(player) {
@@ -498,7 +503,7 @@ private fun AudioSelector(player: VlcDesktopPlayer, open: Boolean, onToggle: () 
  */
 @Composable
 private fun AudioTrackList(
-    player: VlcDesktopPlayer,
+    player: DesktopPlayer,
     onPick: (AudioTrack) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -551,7 +556,7 @@ private fun AudioTrackList(
  * push the play button and the picker itself out of the window. The full names are in the list.
  */
 @Composable
-private fun CaptionSelector(player: VlcDesktopPlayer, open: Boolean, onToggle: () -> Unit) {
+private fun CaptionSelector(player: DesktopPlayer, open: Boolean, onToggle: () -> Unit) {
     // Casts arrive paused sometimes, and libvlc only announces the caption file's track on its
     // next position tick, so the list is re-read here instead of waiting for playback.
     LaunchedEffect(player) {
@@ -596,7 +601,7 @@ private fun CaptionSelector(player: VlcDesktopPlayer, open: Boolean, onToggle: (
  * shrinks by that much.
  */
 @Composable
-private fun CaptionTrackList(player: VlcDesktopPlayer, onClose: () -> Unit) {
+private fun CaptionTrackList(player: DesktopPlayer, onClose: () -> Unit) {
     val tracks = player.captionTracks
     Surface(
         color = Color(0xFF26262C),
@@ -704,7 +709,7 @@ private fun FullscreenButton(onClick: () -> Unit) {
 
 /** Play/pause drawn as a triangle and two bars, so the controls stay icon-only. */
 @Composable
-private fun PlayPauseButton(player: VlcDesktopPlayer) {
+private fun PlayPauseButton(player: DesktopPlayer) {
     IconButton(onClick = player::togglePlayPause) {
         val color = LocalContentColor.current
         Canvas(Modifier.size(26.dp)) {

@@ -28,8 +28,14 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.10.0")
 
-    // In-app playback. libvlc itself is discovered at runtime from an installed VLC.
+    // In-app playback. libvlc itself is discovered at runtime from an installed VLC, which is why
+    // the built-in engine decodes with FFmpeg instead: nothing has to be installed, and a cast's
+    // separate audio file is decoded together with the picture instead of as a VLC input slave.
     implementation("uk.co.caprica:vlcj:4.8.2")
+    implementation("org.bytedeco:javacv:1.5.11")
+    implementation("org.bytedeco:ffmpeg:7.1-1.5.11:windows-x86_64")
+    implementation("org.bytedeco:ffmpeg:7.1-1.5.11:linux-x86_64")
+    implementation("org.bytedeco:ffmpeg:7.1-1.5.11:macosx-x86_64")
 
     testImplementation(kotlin("test"))
     testImplementation("org.junit.jupiter:junit-jupiter:6.1.3")
@@ -50,7 +56,7 @@ spotless {
 }
 
 /** Shown by the app, the installer and the Add/Remove programs entry. */
-val desktopVersion = "0.6.3"
+val desktopVersion = "0.6.4"
 
 compose.desktop {
     application {

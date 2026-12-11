@@ -52,13 +52,14 @@ import androidx.compose.ui.unit.dp
 import app.anikku.desktop.AppState
 import app.anikku.desktop.data.SettingsStore
 import app.anikku.desktop.player.CaptionPreview
+import app.anikku.desktop.player.PlayerEngine
 import app.anikku.desktop.player.VlcRuntime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-private const val APP_VERSION = "0.6.3"
+private const val APP_VERSION = "0.6.4"
 
 @Composable
 fun SettingsScreen(
@@ -104,16 +105,41 @@ fun SettingsScreen(
         item {
             SettingsCard {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Player engine", style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        text = if (VlcRuntime.available) "In-app player ready" else "VLC not found",
-                        style = MaterialTheme.typography.bodyLarge,
+                        text = "The built-in engine decodes with FFmpeg, needs nothing installed, and " +
+                            "keeps a cast's separate audio file in step with the picture. VLC (libvlc) " +
+                            "is the older engine, and is used when VLC is installed on this machine.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    val current = PlayerEngine.from(state.settings.playerEngine)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PlayerEngine.entries.forEach { engine ->
+                            TextButton(
+                                onClick = { state.setPlayerEngine(engine) },
+                                modifier = Modifier.border(
+                                    width = if (engine == current) 2.dp else 1.dp,
+                                    color = if (engine == current) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                ),
+                            ) {
+                                Text(
+                                    text = engine.title,
+                                    fontWeight = if (engine == current) FontWeight.SemiBold else FontWeight.Normal,
+                                )
+                            }
+                        }
+                    }
                     Text(
                         text = if (VlcRuntime.available) {
-                            "Episodes play inside Anikku and remember where you stopped."
+                            "VLC found on this machine. Episodes play inside Anikku and remember where you stopped."
                         } else {
-                            "Install VLC (64-bit) to play episodes in the app with resume positions. " +
-                                "Until then episodes open in your system player and progress is not tracked."
+                            "VLC is not installed; the built-in engine is the only in-app player here."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

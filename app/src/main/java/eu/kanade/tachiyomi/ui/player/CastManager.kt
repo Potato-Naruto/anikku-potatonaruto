@@ -508,7 +508,7 @@ class CastManager(
     private fun updateDevicesList(currentSession: CastSession?) {
         val connectedDeviceId = currentSession?.castDevice?.deviceId
 
-        val newDevices = listOfNotNull(desktopDevice()).plus(
+        val newDevices = listOfNotNull(desktopDevice(), desktopMirrorDevice()).plus(
             mediaRouter.routes
                 .filter { !it.isDefault }
                 .map { route ->
@@ -540,6 +540,10 @@ class CastManager(
         // ANK -->
         if (deviceId == DESKTOP_DEVICE_ID) {
             connectToDesktop()
+            return
+        }
+        if (deviceId == DESKTOP_MIRROR_DEVICE_ID) {
+            mirrorPlayerToDesktop()
             return
         }
         // ANK <--
@@ -612,6 +616,20 @@ class CastManager(
         )
     }
 
+    /**
+     * The Miracast-style target: the phone keeps playing and the desktop shows the picture.
+     *
+     * It is offered next to the normal cast because a stream the desktop player cannot open still
+     * appears this way, and because it is what "casting the player" means to most people.
+     */
+    private fun desktopMirrorDevice(): CastDevice? {
+        desktopClient.baseUrl() ?: return null
+        return CastDevice(
+            id = DESKTOP_MIRROR_DEVICE_ID,
+            name = context.stringResource(AMR.strings.cast_desktop_mirror_name),
+        )
+    }
+
     private fun connectToDesktop() {
         if (desktopConnected) return
         if (desktopCastJob?.isActive == true) return
@@ -653,6 +671,20 @@ class CastManager(
             updateDevicesList(castSession)
             startTrackingDesktopProgress()
         }
+    }
+
+    /**
+     * Mirrors the player to the desktop, Miracast-style: the phone keeps decoding and playing, and
+     * the desktop shows what it shows. Works for streams the desktop player cannot open itself.
+     */
+    private fun mirrorPlayerToDesktop() {
+        val playerActivity = activity as? PlayerActivity
+        if (playerActivity == null) {
+            showToast(context.stringResource(AMR.strings.pref_screen_cast_failed))
+            return
+        }
+        playerActivity.mirrorPlayerToDesktop()
+        showToast(context.stringResource(AMR.strings.pref_screen_cast_started))
     }
 
     /** Re-sends the cast after a quality change, keeping the position reached on the desktop. */
@@ -1073,6 +1105,8 @@ class CastManager(
         // ANK -->
         const val DESKTOP_DEVICE_ID = "anikku-desktop"
         const val DESKTOP_DEVICE_NAME = "Anikku Desktop"
+        /** Second desktop entry: mirrors the player instead of handing the stream over. */
+        const val DESKTOP_MIRROR_DEVICE_ID = "anikku-desktop-mirror"
         const val DESKTOP_STATUS_INTERVAL_MS = 1_000L
         const val DESKTOP_STATUS_MISSES = 5
         const val DESKTOP_CAST_RETRY_DELAY_MS = 700L

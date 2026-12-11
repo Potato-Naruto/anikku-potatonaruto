@@ -42,6 +42,11 @@ data class DesktopSettings(
     val desktopSyncEnabled: Boolean = true,
     val desktopSyncPort: Int = DEFAULT_SYNC_PORT,
     val mirrorAndroidCasts: Boolean = true,
+    /**
+     * Playback engine: "ffmpeg" decodes in the app itself, "vlc" drives an installed libvlc.
+     * The built-in one is the default because a cast's separate audio file stays in sync there.
+     */
+    val playerEngine: String = "ffmpeg",
     /** Sync watch progress through the signed-in Google account, on any network. */
     val cloudSyncEnabled: Boolean = true,
     // ANK: captions are drawn by this app over the video, so how they look is set here too.

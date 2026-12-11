@@ -31,10 +31,11 @@ import app.anikku.desktop.data.pruneUnplayablePhoneProgress
 import app.anikku.desktop.data.syncKey
 import app.anikku.desktop.player.CaptionSettings
 import app.anikku.desktop.player.CaptionStyle
+import app.anikku.desktop.player.DesktopPlayer
 import app.anikku.desktop.player.PlayerAudio
+import app.anikku.desktop.player.PlayerEngine
 import app.anikku.desktop.player.PlayerRequest
 import app.anikku.desktop.player.PlayerSubtitle
-import app.anikku.desktop.player.VlcDesktopPlayer
 import app.anikku.desktop.player.dubMatches
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -80,7 +81,7 @@ class AppState(
 
     // The phone's cast is a session: its controls drive [castPlayer] until the cast ends.
     private var activeCast: CastRequest? = null
-    private var castPlayer: VlcDesktopPlayer? = null
+    private var castPlayer: DesktopPlayer? = null
     private var castPositionMs = 0L
     private var castDurationMs = 0L
 
@@ -205,6 +206,13 @@ class AppState(
 
     fun setDarkTheme(enabled: Boolean) {
         persist(settings.copy(darkTheme = enabled))
+    }
+
+    /** Switches the playback engine; the next player opened uses the new one. */
+    fun setPlayerEngine(engine: PlayerEngine) {
+        if (PlayerEngine.from(settings.playerEngine) == engine) return
+        println("[player] engine -> ${engine.key}")
+        persist(settings.copy(playerEngine = engine.key))
     }
 
     fun setWatched(path: Path, watched: Boolean) {
@@ -454,13 +462,13 @@ class AppState(
     }
 
     /** Handed over by the player screen so the phone can query and drive the cast. */
-    fun attachPlayer(player: VlcDesktopPlayer) {
+    fun attachPlayer(player: DesktopPlayer) {
         println("[cast] attach player")
         castPlayer = player
         attachedGeneration = castGeneration
     }
 
-    fun detachPlayer(player: VlcDesktopPlayer) {
+    fun detachPlayer(player: DesktopPlayer) {
         if (castPlayer !== player) return
         castPlayer = null
         // Leaving the player ends the cast; a cast that replaced this player keeps its session.

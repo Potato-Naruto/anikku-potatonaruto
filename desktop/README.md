@@ -28,10 +28,15 @@ small library layer and UI while reusing the Anikku theme palette.
 
 ## Video playback
 
-In-app playback uses libvlc through [vlcj](https://github.com/caprica/vlcj). The app does not bundle
-VLC, so install [VLC](https://www.videolan.org/) for your platform (64-bit). If VLC is missing the
-player screen says so and offers the system video player instead; resume positions and casts only
-work with the built-in player.
+In-app playback decodes with FFmpeg, bundled through [JavaCV](https://github.com/bytedeco/javacv),
+so nothing has to be installed. A cast that keeps its audio in a separate file (common for anime)
+is decoded from both inputs at once and the picture is paced by the sound card, which is what keeps
+the audio in sync.
+
+The older libvlc engine is still selectable in *Settings → Playback → Player engine*; it uses
+[vlcj](https://github.com/caprica/vlcj) and needs [VLC](https://www.videolan.org/) (64-bit)
+installed. If no engine can start, the player screen says so and offers the system video player
+instead; resume positions and casts only work with an in-app player.
 
 ## Sync with Anikku on Android
 
