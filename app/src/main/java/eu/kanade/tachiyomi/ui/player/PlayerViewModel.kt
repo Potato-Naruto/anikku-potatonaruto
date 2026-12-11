@@ -45,6 +45,8 @@ import eu.kanade.tachiyomi.animesource.model.TimeStamp
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.data.database.models.Episode
 import eu.kanade.tachiyomi.data.database.models.toDomainEpisode
+import eu.kanade.tachiyomi.data.desktopsync.DesktopCastSource
+import eu.kanade.tachiyomi.data.desktopsync.DesktopSync
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.data.saver.Image
@@ -250,6 +252,7 @@ class PlayerViewModel @JvmOverloads constructor(
     val isCasting = MutableStateFlow(false)
     // ANK -->
     private var castPos: Int = 0
+    private val desktopSync = DesktopSync(syncPreferences)
     // ANK <--
 
     private val _hosterList = MutableStateFlow<List<Hoster>>(emptyList())
@@ -1335,6 +1338,26 @@ class PlayerViewModel @JvmOverloads constructor(
         // ANK <--
     }
 
+    // ANK -->
+    /** Caption files switched on in this player, so a cast carries the same selection. */
+    fun selectedSubtitleUrls(): Set<String> = externalSubtitleTracks.value
+        .filter { it.selection >= 0 }
+        .map { it.data.url }
+        .toSet()
+
+    /**
+     * Audio files switched on in this player, so a cast is not silent when the source keeps its
+     * audio apart from the video.
+     */
+    fun selectedAudioUrls(): Set<String> = externalAudioTracks.value
+        .filter { it.selection >= 0 }
+        .map { it.data.url }
+        .toSet()
+
+    /** Where the phone is in the episode, in milliseconds, for a cast that starts here. */
+    fun castPositionMs(): Long = (pos ?: 0).coerceAtLeast(0) * 1000L
+    // ANK <--
+
     fun resumeFromCast() {
         // ANK -->
         val lastPosition = castPos
@@ -2239,11 +2262,50 @@ class PlayerViewModel @JvmOverloads constructor(
      * Called when episode is changed in player or when activity is paused.
      */
     private fun saveWatchingProgress(episode: Episode) {
+        // ANK -->
+        mirrorToDesktop(episode)
+        // ANK <--
         viewModelScope.launchNonCancellable {
             saveEpisodeProgress(episode)
             saveEpisodeHistory(episode)
         }
     }
+
+    // ANK -->
+    /**
+     * Sends this episode's progress to the desktop app when the user has connected one. Playback
+     * itself is cast from the built-in cast sheet, which also carries the caption selection.
+     */
+    private fun mirrorToDesktop(episode: Episode) {
+        if (incognitoMode) return
+        if (!desktopSync.hasDesktop()) return
+        val seriesTitle = currentAnime.value?.title ?: return
+        // ANK: the address travels with the progress, so the desktop can start this exact episode
+        // from its "Continue watching" shelf. Only while the player is on this episode, otherwise
+        // the address would belong to the next one.
+        val video = currentVideo.value?.takeIf { currentEpisode.value?.id == episode.id }
+        val lanUrl = video?.videoUrl
+            ?.takeIf { it.isNotBlank() }
+            ?.let { DesktopCastSource.toLanUrl(it) }
+            .orEmpty()
+        val sourceHeaders = video?.headers ?: (currentSource.value as? HttpSource)?.headers
+        val headers = buildMap {
+            sourceHeaders?.get("Referer")?.let { put("Referer", it) }
+            sourceHeaders?.get("User-Agent")?.let { put("User-Agent", it) }
+        }
+        desktopSync.pushProgress(
+            seriesTitle = seriesTitle,
+            episodeNumber = episode.chapter_number.toInt().takeIf { episode.chapter_number >= 0f },
+            episodeTitle = episode.name,
+            // Devices exchange milliseconds, which is what the episode already stores.
+            positionMs = episode.last_second_seen,
+            durationMs = episode.total_seconds,
+            watched = episode.seen,
+            url = lanUrl,
+            headers = headers,
+        )
+    }
+    // ANK <--
 
     /**
      * Saves this [episode] progress (last second seen and whether it's seen).

@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.settings.screen
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -60,6 +61,11 @@ import eu.kanade.presentation.more.settings.widget.TrailingWidgetBuffer
 import eu.kanade.presentation.util.relativeTimeSpanString
 import eu.kanade.tachiyomi.data.backup.create.BackupCreateJob
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
+import eu.kanade.tachiyomi.data.desktopsync.AccountProgressSync
+import eu.kanade.tachiyomi.data.desktopsync.DesktopDiscovery
+import eu.kanade.tachiyomi.data.desktopsync.DesktopProgressSync
+import eu.kanade.tachiyomi.data.desktopsync.ScreenMirror
+import eu.kanade.tachiyomi.data.desktopsync.ScreenMirrorService
 import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.export.LibraryExporter
 import eu.kanade.tachiyomi.data.export.LibraryExporter.ExportOptions
@@ -134,7 +140,11 @@ object SettingsDataScreen : SearchableSettings {
             getDataGroup(storagePreferences = storagePreferences),
             // <-- AM (FILE_SIZE)
             getExportGroup(),
-        ) + getSyncPreferences(syncPreferences = syncPreferences, syncService = syncService)
+        ) + getSyncPreferences(syncPreferences = syncPreferences, syncService = syncService) +
+            // ANK -->
+            getAccountSyncGroup(syncPreferences = syncPreferences) +
+            // ANK <--
+            getDesktopSyncGroup(syncPreferences = syncPreferences)
     }
 
     @Composable
@@ -614,8 +624,18 @@ object SettingsDataScreen : SearchableSettings {
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(SYMR.strings.pref_google_drive_sign_in),
                 onClick = {
-                    val intent = googleDriveSync.getSignInIntent()
-                    context.startActivity(intent)
+                    // ANK: show a readable error instead of crashing when the OAuth client
+                    // configuration is missing or no browser can handle the intent.
+                    try {
+                        val intent = googleDriveSync.getSignInIntent()
+                        context.startActivity(intent)
+                    } catch (e: Exception) {
+                        logcat(LogPriority.ERROR, throwable = e) { "Failed to start Google Drive sign-in" }
+                        context.toast(
+                            e.localizedMessage ?: context.stringResource(AMR.strings.google_drive_not_configured),
+                            duration = 5000,
+                        )
+                    }
                 },
             ),
             getGoogleDrivePurge(),
@@ -871,4 +891,184 @@ object SettingsDataScreen : SearchableSettings {
         )
     }
     // SY <--
+
+    // ANK -->
+    /**
+     * Google account, the identity both Anikku apps share.
+     *
+     * Signing in here also enables the older Drive backup sync, but this group works on its own:
+     * it only needs an account, not a sync service selected above.
+     */
+    @Composable
+    private fun getAccountSyncGroup(syncPreferences: SyncPreferences): Preference.PreferenceGroup {
+        val context = LocalContext.current
+        val scope = rememberCoroutineScope()
+        val googleDriveService = Injekt.get<GoogleDriveService>()
+        val accountSync = remember { AccountProgressSync() }
+        val signedIn by syncPreferences.googleDriveRefreshToken().collectAsState()
+        val accountEmail by syncPreferences.googleAccountEmail().collectAsState()
+
+        val preferenceItems = if (signedIn.isBlank()) {
+            persistentListOf(
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(AMR.strings.pref_account_sync_sign_in),
+                    subtitle = stringResource(AMR.strings.pref_account_sync_sign_in_summ),
+                    onClick = {
+                        try {
+                            context.startActivity(googleDriveService.getSignInIntent())
+                        } catch (e: Exception) {
+                            logcat(LogPriority.ERROR, throwable = e) { "Failed to start Google sign-in" }
+                            context.toast(
+                                e.localizedMessage ?: context.stringResource(AMR.strings.google_drive_not_configured),
+                                duration = 5000,
+                            )
+                        }
+                    },
+                ),
+            )
+        } else {
+            persistentListOf(
+                Preference.PreferenceItem.InfoPreference(
+                    stringResource(
+                        AMR.strings.pref_account_sync_signed_in,
+                        accountEmail.ifBlank { stringResource(AMR.strings.pref_account_sync_group) },
+                    ),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = syncPreferences.googleAccountProgressSync(),
+                    title = stringResource(AMR.strings.pref_account_sync_enabled),
+                    subtitle = stringResource(AMR.strings.pref_account_sync_enabled_summ),
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(AMR.strings.pref_account_sync_now),
+                    subtitle = stringResource(AMR.strings.pref_account_sync_now_summ),
+                    onClick = {
+                        scope.launch {
+                            val applied = accountSync.syncNow(force = true)
+                            context.toast(
+                                if (applied > 0) {
+                                    AMR.strings.pref_account_sync_now_done
+                                } else {
+                                    AMR.strings.pref_account_sync_now_none
+                                },
+                            )
+                        }
+                    },
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(AMR.strings.pref_account_sync_sign_out),
+                    onClick = {
+                        googleDriveService.signOut()
+                        context.toast(AMR.strings.pref_account_sync_signed_out)
+                    },
+                ),
+            )
+        }
+
+        return Preference.PreferenceGroup(
+            title = stringResource(AMR.strings.pref_account_sync_group),
+            preferenceItems = preferenceItems,
+        )
+    }
+
+    @Composable
+    private fun getDesktopSyncGroup(syncPreferences: SyncPreferences): Preference.PreferenceGroup {
+        val context = LocalContext.current
+        val scope = rememberCoroutineScope()
+        val desktopProgressSync = remember { DesktopProgressSync() }
+        // ANK: screen mirroring fallback. On Android 14+ the system dialog also offers a single app.
+        val screenCastLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.StartActivityForResult(),
+        ) { result ->
+            val data = result.data
+            if (result.resultCode == Activity.RESULT_OK && data != null) {
+                ScreenMirrorService.start(context, result.resultCode, data)
+                context.toast(AMR.strings.pref_screen_cast_started)
+            } else {
+                // ANK: the picker was dismissed, so the app may mark its windows secure again.
+                ScreenMirror.mirroring.value = false
+            }
+        }
+
+        return Preference.PreferenceGroup(
+            title = stringResource(AMR.strings.pref_desktop_sync_group),
+            preferenceItems = persistentListOf(
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = syncPreferences.desktopSyncEnabled(),
+                    title = stringResource(AMR.strings.pref_desktop_sync_enabled),
+                    subtitle = stringResource(AMR.strings.pref_desktop_sync_enabled_summ),
+                ),
+                Preference.PreferenceItem.EditTextPreference(
+                    preference = syncPreferences.desktopSyncHost(),
+                    title = stringResource(AMR.strings.pref_desktop_sync_host),
+                    subtitle = stringResource(AMR.strings.pref_desktop_sync_host_summ),
+                    onValueChanged = { value ->
+                        syncPreferences.desktopSyncHost().set(value.trim())
+                        true
+                    },
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(AMR.strings.pref_desktop_sync_discover),
+                    subtitle = stringResource(AMR.strings.pref_desktop_sync_discover_summ),
+                    onClick = {
+                        scope.launch {
+                            val url = DesktopDiscovery.discover(force = true)
+                            if (url != null) {
+                                syncPreferences.desktopSyncHost().set(url.removePrefix("http://"))
+                                context.toast(AMR.strings.pref_desktop_sync_discover_found)
+                            } else {
+                                context.toast(AMR.strings.pref_desktop_sync_discover_none)
+                            }
+                        }
+                    },
+                ),
+                Preference.PreferenceItem.EditTextPreference(
+                    preference = syncPreferences.desktopSyncPort(),
+                    title = stringResource(AMR.strings.pref_desktop_sync_port),
+                    subtitle = stringResource(AMR.strings.pref_desktop_sync_port_summ),
+                    onValueChanged = { value ->
+                        val port = value.trim().toIntOrNull()
+                        if (port != null && port in 1..65535) {
+                            syncPreferences.desktopSyncPort().set(port.toString())
+                            true
+                        } else {
+                            false
+                        }
+                    },
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(AMR.strings.pref_screen_cast),
+                    subtitle = stringResource(AMR.strings.pref_screen_cast_summ),
+                    onClick = {
+                        // ANK: set before the picker opens, so no window is secure while the
+                        // system builds the list of apps that can be shared.
+                        ScreenMirror.mirroring.value = true
+                        runCatching {
+                            screenCastLauncher.launch(ScreenMirrorService.captureIntent(context))
+                        }.onFailure {
+                            ScreenMirror.mirroring.value = false
+                            context.toast(AMR.strings.pref_screen_cast_failed)
+                        }
+                    },
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(AMR.strings.pref_desktop_sync_pull),
+                    subtitle = stringResource(AMR.strings.pref_desktop_sync_pull_summ),
+                    onClick = {
+                        scope.launch {
+                            val applied = desktopProgressSync.syncNow(force = true)
+                            context.toast(
+                                if (applied > 0) {
+                                    AMR.strings.pref_desktop_sync_pull_done
+                                } else {
+                                    AMR.strings.pref_desktop_sync_pull_none
+                                },
+                            )
+                        }
+                    },
+                ),
+            ),
+        )
+    }
+    // ANK <--
 }

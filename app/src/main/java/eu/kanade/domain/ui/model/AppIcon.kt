@@ -56,3 +56,23 @@ fun ensureAppIconApplied(context: Context, appIcon: AppIcon) {
         setAppIcon(context, appIcon)
     }
 }
+
+/**
+ * Gets the currently enabled launcher icon alias from the package manager.
+ * Used to automatically apply icon fill color on the loading screen.
+ */
+fun Context.getCurrentLauncherIconAlias(): String? {
+    val pm = packageManager
+    val packageName = packageName
+
+    // Iterate through all AppIcon aliases and find the enabled one
+    return AppIcon.entries.mapNotNull { alias ->
+        val component = ComponentName(packageName, alias.aliasName)
+        val state = pm.getComponentEnabledSetting(component)
+        if (state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
+            alias.aliasName
+        } else {
+            null
+        }
+    }.firstOrNull() ?: AppIcon.DEFAULT.aliasName
+}

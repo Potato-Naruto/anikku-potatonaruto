@@ -60,6 +60,7 @@ import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.connections.service.ConnectionsPreferences
 import eu.kanade.domain.source.interactor.GetIncognitoState
 import eu.kanade.domain.sync.SyncPreferences
+import eu.kanade.domain.ui.model.AppIcon
 import eu.kanade.presentation.components.AppStateBanners
 import eu.kanade.presentation.components.DownloadedOnlyBannerBackgroundColor
 import eu.kanade.presentation.components.IncognitoModeBannerBackgroundColor
@@ -82,6 +83,8 @@ import eu.kanade.tachiyomi.data.SyncStatus
 import eu.kanade.tachiyomi.data.backup.create.BackupCreateJob
 import eu.kanade.tachiyomi.data.coil.MangaCoverMetadata
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
+import eu.kanade.tachiyomi.data.desktopsync.AccountProgressSync
+import eu.kanade.tachiyomi.data.desktopsync.DesktopProgressSync
 import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
@@ -159,6 +162,11 @@ class MainActivity : BaseActivity() {
     private val downloadCache: DownloadCache by injectLazy()
 
     private val getIncognitoState: GetIncognitoState by injectLazy()
+
+    // ANK -->
+    private val desktopProgressSync = DesktopProgressSync()
+    private val accountProgressSync = AccountProgressSync()
+    // ANK <--
 
     // To be checked by splash screen. If true then splash screen will be removed.
     var ready = false
@@ -686,6 +694,14 @@ class MainActivity : BaseActivity() {
     override fun onResume() {
         super.onResume()
         mpvConfig.copyFiles()
+        // ANK -->
+        // Pick up episodes started on the desktop, so opening the app shows their resume position.
+        lifecycleScope.launch(Dispatchers.IO) {
+            desktopProgressSync.syncNow()
+            // ANK: the same over the signed-in Google account, which also works on another network.
+            accountProgressSync.syncNow()
+        }
+        // ANK <--
     }
     // <-- AM
 
@@ -735,6 +751,8 @@ class MainActivity : BaseActivity() {
 }
 
 // Splash screen
-private const val SPLASH_MIN_DURATION = 500 // ms
+// ANK: only a short floor, so the splash does not delay a launch that is already ready.
+// `ready` (set once the first screen has composed) keeps it up when startup really is slow.
+private const val SPLASH_MIN_DURATION = 120 // ms
 private const val SPLASH_MAX_DURATION = 5000 // ms
 private const val SPLASH_EXIT_ANIM_DURATION = 400L // ms

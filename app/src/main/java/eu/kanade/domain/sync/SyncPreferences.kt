@@ -36,6 +36,33 @@ class SyncPreferences(
         "",
     )
 
+    // ANK: PKCE verifier for the sign-in round trip, so no client secret is needed.
+    fun googleDriveCodeVerifier() = preferenceStore.getString(
+        Preference.appStateKey("connection_google_drive_code_verifier"),
+        "",
+    )
+
+    // ANK: the signed-in Google account, which is what ties phone and desktop progress together.
+    fun googleAccountEmail() = preferenceStore.getString(
+        Preference.appStateKey("google_account_email"),
+        "",
+    )
+
+    fun googleAccountName() = preferenceStore.getString(
+        Preference.appStateKey("google_account_name"),
+        "",
+    )
+
+    fun googleAccountId() = preferenceStore.getString(
+        Preference.appStateKey("google_account_id"),
+        "",
+    )
+
+    fun googleAccountProgressSync() = preferenceStore.getBoolean(
+        Preference.appStateKey("pref_google_account_progress_sync"),
+        true,
+    )
+
     fun uniqueDeviceID(): String {
         val uniqueIDPreference = preferenceStore.getString(Preference.appStateKey("unique_device_id"), "")
 
@@ -125,4 +152,13 @@ class SyncPreferences(
         true,
     )
     // KMK <--
+
+    // ANK -->
+    fun desktopSyncEnabled() = preferenceStore.getBoolean(
+        Preference.appStateKey("pref_desktop_sync_enabled"),
+        false,
+    )
+    fun desktopSyncHost() = preferenceStore.getString("desktop_sync_host", "")
+    fun desktopSyncPort() = preferenceStore.getString("desktop_sync_port", "8585")
+    // ANK <--
 }

@@ -28,13 +28,14 @@ class GetApplicationRelease(
         // KMK -->
         val releases = service.releaseNotes(arguments)
             .filter {
-                !it.preRelease &&
-                    isNewVersion(
-                        arguments.isPreview,
-                        arguments.commitCount,
-                        arguments.versionName,
-                        it.version,
-                    )
+                val isPreviewRelease = it.preRelease && arguments.peekIntoPreview
+                val isNewStableRelease = !it.preRelease && isNewVersion(
+                    arguments.isPreview,
+                    arguments.commitCount,
+                    arguments.versionName,
+                    it.version,
+                )
+                isPreviewRelease || isNewStableRelease
             }
 
         val latest = releases.getLatest() ?: return Result.NoNewUpdate
@@ -117,6 +118,9 @@ class GetApplicationRelease(
         val repository: String,
         /** Force check for new update */
         val forceCheck: Boolean = false,
+        // KMK -->
+        val peekIntoPreview: Boolean = true, // Default to checking preview releases
+        // KMK <--
     )
 
     sealed interface Result {

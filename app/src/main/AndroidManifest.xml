@@ -51,6 +51,8 @@
         tools:ignore="ProtectedPermissions" />
 
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- ANK: mirroring the phone's screen (or a single app) to the desktop app -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
 
     <application
         android:name=".App"
@@ -375,6 +377,10 @@
 
                 <data
                     android:scheme="eu.kanade.google.oauth" />
+
+                <!-- ANK: Google requires the reverse client ID scheme for Android OAuth clients. -->
+                <data
+                    android:scheme="com.googleusercontent.apps.257071381780-kfnahhj65agenn0at0ga8hubp10h2kjk" />
             </intent-filter>
         </activity>
 
@@ -414,7 +420,14 @@
 
         <service
             android:name=".util.LocalHttpServerService"
-            android:exported="false" />
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- ANK: screen mirroring fallback, incl. single-app capture on Android 14+ -->
+        <service
+            android:name=".data.desktopsync.ScreenMirrorService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

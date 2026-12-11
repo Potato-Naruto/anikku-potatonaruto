@@ -313,4 +313,10 @@
     <string name="pref_desktop_sync_pull_summ">Bring episodes started on the desktop app into your library</string>
     <string name="pref_desktop_sync_pull_done">Progress from the desktop app synced</string>
     <string name="pref_desktop_sync_pull_none">Nothing new from the desktop app</string>
+    <string name="pref_screen_cast">Cast phone screen to desktop</string>
+    <string name="pref_screen_cast_summ">Mirror this screen, or a single app, to Anikku on your computer. If Anikku is not offered as a single app, choose Entire screen. Use it when playing an episode on the desktop does not work.</string>
+    <string name="pref_screen_cast_started">Sharing this screen with the desktop app</string>
+    <string name="pref_screen_cast_failed">This phone cannot share its screen</string>
+    <string name="screen_cast_notification">Sharing this screen with Anikku on your computer</string>
+    <string name="screen_cast_notification_channel">Screen casting</string>
 </resources>

@@ -14,12 +14,21 @@ import androidx.lifecycle.viewModelScope
 import com.google.android.gms.cast.MediaLoadRequestData
 import com.google.android.gms.cast.MediaMetadata
 import com.google.android.gms.cast.MediaQueueItem
+import com.google.android.gms.cast.MediaTrack
 import com.google.android.gms.cast.TextTrackStyle
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
+import eu.kanade.domain.sync.SyncPreferences
+import eu.kanade.tachiyomi.data.desktopsync.DesktopCastAudio
+import eu.kanade.tachiyomi.data.desktopsync.DesktopCastClient
+import eu.kanade.tachiyomi.data.desktopsync.DesktopCastRequest
+import eu.kanade.tachiyomi.data.desktopsync.DesktopCastSource
+import eu.kanade.tachiyomi.data.desktopsync.DesktopCastSubtitle
+import eu.kanade.tachiyomi.data.desktopsync.DesktopCastSubtitleStyle
+import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.player.cast.CastMediaBuilder
 import eu.kanade.tachiyomi.ui.player.cast.CastSessionListener
 import eu.kanade.tachiyomi.ui.player.cast.components.BorderStyle
@@ -27,6 +36,7 @@ import eu.kanade.tachiyomi.ui.player.cast.components.SubtitleSettings
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import eu.kanade.tachiyomi.ui.player.settings.CastSubtitlePreferences
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
+import eu.kanade.tachiyomi.ui.player.settings.SubtitlePreferences
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +45,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import logcat.LogPriority
@@ -82,9 +93,22 @@ class CastManager(
     }
     private val autoplayEnabled = playerPreferences.autoplayEnabled().get()
     private val subtitlePreferences = CastSubtitlePreferences(preferenceStore)
+
+    /** The player's own caption settings, so a desktop cast draws captions the phone's way. */
+    private val playerSubtitlePreferences by lazy { SubtitlePreferences(preferenceStore) }
     private val mediaBuilder by lazy {
         viewModel?.let { CastMediaBuilder(it, activity as PlayerActivity) }
     }
+    // ANK -->
+    private val desktopClient by lazy { DesktopCastClient(SyncPreferences(preferenceStore)) }
+
+    /** True while the desktop app is the cast target instead of a Chromecast. */
+    private var desktopConnected = false
+    private var desktopPositionMs = 0L
+    private var desktopDurationMs = 0L
+    private var desktopStatusJob: Job? = null
+    private var desktopCastJob: Job? = null
+    // ANK <--
     private val mediaRouter by lazy {
         androidx.mediarouter.media.MediaRouter.getInstance(context)
     }
@@ -152,6 +176,10 @@ class CastManager(
     }
 
     fun cleanup() {
+        // ANK -->
+        desktopStatusJob?.cancel()
+        desktopCastJob?.cancel()
+        // ANK <--
         discoveryRetryJob?.cancel()
         mediaRouterCallback?.let { mediaRouter.removeCallback(it) }
         mediaRouterCallback = null
@@ -240,6 +268,13 @@ class CastManager(
     // Media Loading & Progress Tracking
     @SuppressLint("SuspiciousIndentation")
     fun loadRemoteMedia() {
+        // ANK -->
+        // Another quality picked while casting to the desktop restarts it where it is now.
+        if (desktopConnected) {
+            recastToDesktop()
+            return
+        }
+        // ANK <--
         if (!isCastApiAvailable || isLoadingMedia) return
         val remoteMediaClient = castSession?.remoteMediaClient ?: return
         if (mediaBuilder == null || viewModel == null) return
@@ -390,7 +425,17 @@ class CastManager(
     }
 
     fun startDeviceDiscovery() {
-        if (!isCastApiAvailable) return
+        // ANK -->
+        // The desktop is reached over the LAN, so it is found by probing the network rather than
+        // by Google's route discovery; a list refresh follows when it answers.
+        discoverDesktop()
+        if (!isCastApiAvailable) {
+            // The desktop app is reached over the LAN, so it is still offered without Play
+            // services; only the Chromecasts are missing then.
+            updateDevicesList(null)
+            return
+        }
+        // ANK <--
         discoveryRetryJob?.cancel()
 
         try {
@@ -463,22 +508,27 @@ class CastManager(
     private fun updateDevicesList(currentSession: CastSession?) {
         val connectedDeviceId = currentSession?.castDevice?.deviceId
 
-        val newDevices = mediaRouter.routes
-            .filter { !it.isDefault }
-            .map { route ->
-                CastDevice(
-                    id = route.id,
-                    name = route.name,
-                    isConnected = route.id == connectedDeviceId,
-                    isSelected = route.id == connectedDeviceId,
-                )
-            }
-            .distinctBy { it.id }
+        val newDevices = listOfNotNull(desktopDevice()).plus(
+            mediaRouter.routes
+                .filter { !it.isDefault }
+                .map { route ->
+                    CastDevice(
+                        id = route.id,
+                        name = route.name,
+                        isConnected = route.id == connectedDeviceId,
+                        isSelected = route.id == connectedDeviceId,
+                    )
+                }
+                .distinctBy { it.id },
+        )
 
         if (_availableDevices.value != newDevices) {
             _availableDevices.value = newDevices
 
             when {
+                // ANK -->
+                desktopConnected -> _castState.value = CastState.CONNECTED
+                // ANK <--
                 newDevices.any { it.isConnected } -> _castState.value = CastState.CONNECTED
                 newDevices.isEmpty() && _castState.value != CastState.DISCONNECTED ->
                     _castState.value = CastState.DISCONNECTED
@@ -487,6 +537,12 @@ class CastManager(
     }
 
     fun connectToDevice(deviceId: String) {
+        // ANK -->
+        if (deviceId == DESKTOP_DEVICE_ID) {
+            connectToDesktop()
+            return
+        }
+        // ANK <--
         try {
             val route = mediaRouter.routes.find { it.id == deviceId } ?: return
             if (route.id == castSession?.castDevice?.deviceId) return
@@ -533,22 +589,236 @@ class CastManager(
         }
     }
 
+    // ANK -->
+    /** Looks for the desktop app when no address is configured, then lists it in the sheet. */
+    private fun discoverDesktop() {
+        if (desktopClient.baseUrl() != null) return
+        activity.lifecycleScope.launch {
+            if (desktopClient.discover() != null) {
+                updateDevicesList(castSession)
+                if (_castState.value == CastState.DISCONNECTED) _castState.value = CastState.CONNECTING
+            }
+        }
+    }
+
+    /** The desktop app is offered next to the Chromecasts; this is the id its device entry uses. */
+    private fun desktopDevice(): CastDevice? {
+        desktopClient.baseUrl() ?: return null
+        return CastDevice(
+            id = DESKTOP_DEVICE_ID,
+            name = DESKTOP_DEVICE_NAME,
+            isConnected = desktopConnected,
+            isSelected = desktopConnected,
+        )
+    }
+
+    private fun connectToDesktop() {
+        if (desktopConnected) return
+        if (desktopCastJob?.isActive == true) return
+        _castState.value = CastState.CONNECTING
+        desktopCastJob = activity.lifecycleScope.launch {
+            val request = buildDesktopCast()
+            // ANK: a video only this phone can play (a torrent, an unknown source) never became a
+            // network problem, so it must not be reported as "Connection Error".
+            if (request == null) {
+                _castState.value = CastState.DISCONNECTED
+                showToast(context.stringResource(AMR.strings.cast_desktop_unsupported_video))
+                return@launch
+            }
+            // ANK: the desktop app may still be opening its server, so one retry is worth it
+            // before telling the user it cannot be reached.
+            if (!desktopClient.cast(request)) {
+                delay(DESKTOP_CAST_RETRY_DELAY_MS)
+                // ANK: the desktop may have been closed, reopened, or given a new address, so
+                // probe the network again instead of giving up on the address alone.
+                val rediscovered = desktopClient.rediscover()
+                if (rediscovered != null) updateDevicesList(castSession)
+                if (!desktopClient.cast(request)) {
+                    _castState.value = CastState.DISCONNECTED
+                    updateDevicesList(castSession)
+                    showToast(context.stringResource(AMR.strings.cast_desktop_unreachable))
+                    return@launch
+                }
+            }
+            desktopConnected = true
+            desktopPositionMs = request.positionMs
+            desktopDurationMs = request.durationMs
+            _currentMedia.value = CastMedia(
+                title = request.series,
+                subtitle = request.episodeTitle,
+                thumbnail = viewModel?.currentAnime?.value?.thumbnailUrl,
+            )
+            _isPlaying.value = true
+            updateCastState(CastState.CONNECTED)
+            updateDevicesList(castSession)
+            startTrackingDesktopProgress()
+        }
+    }
+
+    /** Re-sends the cast after a quality change, keeping the position reached on the desktop. */
+    private fun recastToDesktop() {
+        if (desktopCastJob?.isActive == true) return
+        desktopCastJob = activity.lifecycleScope.launch {
+            val request = buildDesktopCast() ?: return@launch
+            if (desktopClient.cast(request.copy(positionMs = desktopPositionMs))) {
+                desktopDurationMs = request.durationMs
+            }
+        }
+    }
+
+    /**
+     * The same media the Chromecast path builds, including its subtitle tracks, plus the position
+     * and headers this player is using.
+     */
+    private suspend fun buildDesktopCast(): DesktopCastRequest? {
+        val model = viewModel ?: return null
+        val video = model.currentVideo.value ?: return null
+        val media = mediaBuilder?.buildMediaInfo(video) ?: return null
+        // Downloads and loopback proxies only exist on this phone, so the desktop gets a LAN URL.
+        val url = DesktopCastSource.toLanUrl(media.contentId) ?: return null
+        val selected = model.selectedSubtitleUrls()
+        val subtitles = media.mediaTracks.orEmpty()
+            .filter { it.type == MediaTrack.TYPE_TEXT }
+            .mapNotNull { track ->
+                val subtitleUrl = track.contentId?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+                DesktopCastSubtitle(
+                    url = DesktopCastSource.toLanUrl(subtitleUrl) ?: subtitleUrl,
+                    lang = track.name ?: "",
+                    selected = subtitleUrl in selected,
+                )
+            }
+        // ANK: sources that keep the audio in its own file (common for anime) would otherwise
+        // play silently on the desktop, which only ever receives the video address.
+        val selectedAudio = model.selectedAudioUrls()
+        val audio = video.audioTracks.map { track ->
+            DesktopCastAudio(
+                url = DesktopCastSource.toLanUrl(track.url) ?: track.url,
+                lang = track.lang,
+                selected = track.url in selectedAudio,
+            )
+        }
+        // ANK: caption files are served by the video host and need the same headers this player
+        // sends when it fetches subtitles, so the source's headers stand in when the video has none.
+        val castHeaders = video.headers ?: (model.currentSource.value as? HttpSource)?.headers
+        val headers = buildMap {
+            castHeaders?.get("Referer")?.let { put("Referer", it) }
+            castHeaders?.get("User-Agent")?.let { put("User-Agent", it) }
+        }
+        return DesktopCastRequest(
+            series = model.currentAnime.value?.title.orEmpty(),
+            episodeNumber = model.currentEpisode.value?.chapter_number?.toInt()?.takeIf { it >= 0 },
+            episodeTitle = model.currentEpisode.value?.name.orEmpty(),
+            url = url,
+            contentType = media.contentType ?: "video/mp4",
+            positionMs = model.castPositionMs(),
+            durationMs = media.streamDuration.coerceAtLeast(0L),
+            // ANK: sent even when the video plays through this phone's proxy, because the
+            // caption files are fetched by the desktop straight from the video host.
+            headers = headers,
+            subtitles = subtitles,
+            audio = audio,
+            subtitleStyle = DesktopCastSubtitleStyle(
+                fontSize = playerSubtitlePreferences.subtitleFontSize().get(),
+                fontScale = playerSubtitlePreferences.subtitleFontScale().get(),
+                textColor = playerSubtitlePreferences.textColorSubtitles().get(),
+                backgroundColor = playerSubtitlePreferences.backgroundColorSubtitles().get(),
+                outlineColor = playerSubtitlePreferences.borderColorSubtitles().get(),
+                outlineSize = playerSubtitlePreferences.subtitleBorderSize().get(),
+                bold = playerSubtitlePreferences.boldSubtitles().get(),
+                italic = playerSubtitlePreferences.italicSubtitles().get(),
+                fontFamily = playerSubtitlePreferences.subtitleFont().get(),
+                position = playerSubtitlePreferences.subtitlePos().get(),
+                shadowOffset = playerSubtitlePreferences.shadowOffsetSubtitles().get(),
+            ),
+        )
+    }
+
+    /** Follows the desktop player, so the cast sheet's position bar and state stay true. */
+    private fun startTrackingDesktopProgress() {
+        desktopStatusJob?.cancel()
+        desktopStatusJob = activity.lifecycleScope.launch {
+            var misses = 0
+            while (isActive && desktopConnected) {
+                val status = desktopClient.status()
+                // The desktop needs a moment to open its player after accepting the cast, so a
+                // few empty replies are expected before it reports playback.
+                if (status == null || !status.active) {
+                    if (++misses >= DESKTOP_STATUS_MISSES) {
+                        disconnectDesktop()
+                        break
+                    }
+                    delay(DESKTOP_STATUS_INTERVAL_MS)
+                    continue
+                }
+                misses = 0
+                desktopPositionMs = status.positionMs
+                desktopDurationMs = status.durationMs
+                _isPlaying.value = status.playing
+                viewModel?.updateCastProgress(status.positionMs / 1000f)
+                delay(DESKTOP_STATUS_INTERVAL_MS)
+            }
+        }
+    }
+
+    /** Ends the desktop cast and puts the phone back where the desktop stopped. */
+    private fun disconnectDesktop() {
+        desktopStatusJob?.cancel()
+        desktopStatusJob = null
+        val wasConnected = desktopConnected
+        desktopConnected = false
+        _isPlaying.value = false
+        _castState.value = CastState.DISCONNECTED
+        updateDevicesList(castSession)
+        if (wasConnected) viewModel?.resumeFromCast()
+    }
+
+    fun togglePlayPause() {
+        if (desktopConnected) {
+            val playing = _isPlaying.value
+            _isPlaying.value = !playing
+            activity.lifecycleScope.launch {
+                desktopClient.control(if (playing) "pause" else "play")
+            }
+            return
+        }
+        val client = castSession?.remoteMediaClient ?: return
+        if (client.isPaused) client.play() else client.pause()
+    }
+    // ANK <--
+
     private fun showConnectionErrorToast() {
+        showToast(context.stringResource(AMR.strings.cast_connection_error))
+    }
+
+    private fun showToast(message: String) {
         activity.runOnUiThread {
-            Toast.makeText(
-                context,
-                context.stringResource(AMR.strings.cast_connection_error),
-                Toast.LENGTH_SHORT,
-            ).show()
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         }
     }
 
     fun stop() {
+        // ANK -->
+        if (desktopConnected) {
+            activity.lifecycleScope.launch { desktopClient.control("stop") }
+            disconnectDesktop()
+            return
+        }
+        // ANK <--
         castSession?.remoteMediaClient?.stop()
         _isPlaying.value = false
     }
 
     fun setVolume(volume: Float) {
+        // ANK -->
+        if (desktopConnected) {
+            val newVolume = volume.coerceIn(0f, 1f)
+            _volume.value = newVolume
+            activity.lifecycleScope.launch {
+                desktopClient.control("volume", (newVolume * 100).toInt().toLong())
+            }
+            return
+        }
+        // ANK <--
         try {
             castSession?.let { session ->
                 val newVolume = volume.coerceIn(0f, 1f)
@@ -579,6 +849,14 @@ class CastManager(
     }
 
     fun seekRelative(offset: Int) {
+        // ANK -->
+        if (desktopConnected) {
+            val target = (desktopPositionMs + offset * 1000L).coerceAtLeast(0L)
+            desktopPositionMs = target
+            activity.lifecycleScope.launch { desktopClient.control("seek", target) }
+            return
+        }
+        // ANK <--
         castSession?.remoteMediaClient?.let { client ->
             val newPosition = client.approximateStreamPosition + (offset * 1000)
             client.seek(newPosition)
@@ -614,6 +892,13 @@ class CastManager(
     }
 
     fun endSession() {
+        // ANK -->
+        if (desktopConnected) {
+            stop()
+            reset()
+            return
+        }
+        // ANK <--
         val mSessionManager = castContext!!.sessionManager
         mSessionManager.endCurrentSession(true)
         reset()
@@ -782,5 +1067,15 @@ class CastManager(
             fontFamily = subtitlePreferences.getFontFamily(),
             borderStyle = subtitlePreferences.getBorderStyle(),
         )
+    }
+
+    private companion object {
+        // ANK -->
+        const val DESKTOP_DEVICE_ID = "anikku-desktop"
+        const val DESKTOP_DEVICE_NAME = "Anikku Desktop"
+        const val DESKTOP_STATUS_INTERVAL_MS = 1_000L
+        const val DESKTOP_STATUS_MISSES = 5
+        const val DESKTOP_CAST_RETRY_DELAY_MS = 700L
+        // ANK <--
     }
 }

@@ -25,10 +25,18 @@ abstract class BaseOAuthLoginActivity : BaseActivity() {
 
         val data = intent.data
         if (data == null) {
-            returnToSettings()
+            onMissingRedirect()
         } else {
             handleResult(data)
         }
+    }
+
+    /**
+     * Called when this activity was started without a redirect URI. Defaults to closing again;
+     * activities that receive their code another way (a loopback listener) override it.
+     */
+    open fun onMissingRedirect() {
+        returnToSettings()
     }
 
     internal fun returnToSettings() {

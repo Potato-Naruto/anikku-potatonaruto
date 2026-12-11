@@ -9,7 +9,9 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.tachiyomi.core.security.SecurityPreferences
+import eu.kanade.tachiyomi.data.desktopsync.ScreenMirror
 import eu.kanade.tachiyomi.ui.category.biometric.TimeRange
+import eu.kanade.tachiyomi.ui.player.PlayerActivity
 import eu.kanade.tachiyomi.ui.security.UnlockActivity
 import eu.kanade.tachiyomi.util.system.AuthenticatorUtil
 import eu.kanade.tachiyomi.util.system.AuthenticatorUtil.isAuthenticationSupported
@@ -139,11 +141,23 @@ class SecureActivityDelegateImpl : SecureActivityDelegate, DefaultLifecycleObser
     }
 
     private fun setSecureScreen() {
+        // ANK -->
+        // The player is never marked secure: ColorOS single-app casting and MediaProjection only
+        // capture non-secure windows, so a secure player would cast as a black screen.
+        if (activity is PlayerActivity) {
+            activity.window.setSecureScreen(false)
+            return
+        }
+        // ANK <--
         val secureScreenFlow = securityPreferences.secureScreen().changes()
         val incognitoModeFlow = preferences.incognitoMode().changes()
-        combine(secureScreenFlow, incognitoModeFlow) { secureScreen, incognitoMode ->
-            secureScreen == SecurityPreferences.SecureScreenMode.ALWAYS ||
-                (secureScreen == SecurityPreferences.SecureScreenMode.INCOGNITO && incognitoMode)
+        // ANK: a secure window is never captured, and system pickers can leave a secure app out of
+        // the single-app list, so nothing is marked secure while the screen is being mirrored.
+        combine(secureScreenFlow, incognitoModeFlow, ScreenMirror.mirroring) { secureScreen, incognitoMode, mirroring ->
+            !mirroring && (
+                secureScreen == SecurityPreferences.SecureScreenMode.ALWAYS ||
+                    (secureScreen == SecurityPreferences.SecureScreenMode.INCOGNITO && incognitoMode)
+                )
         }
             .onEach(activity.window::setSecureScreen)
             .launchIn(activity.lifecycleScope)

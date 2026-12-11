@@ -53,19 +53,9 @@ fun CastPlayerDialog(
     onDismiss: () -> Unit,
 ) {
     val mediaInfo = castManager.currentMedia.collectAsState()
-    var client by remember { mutableStateOf<RemoteMediaClient?>(null) }
     val isPlaying by castManager.isPlaying.collectAsState()
     val volume = castManager.volume.collectAsState()
     val orientation = LocalConfiguration.current.orientation
-
-    LaunchedEffect(Unit) {
-        while (isActive) {
-            castManager.castSession?.remoteMediaClient?.let { remoteClient ->
-                client = remoteClient
-            }
-            delay(200)
-        }
-    }
 
     TachiyomiTheme {
         AlertDialog(
@@ -109,11 +99,7 @@ fun CastPlayerDialog(
                             Icon(Icons.Default.FastRewind, stringResource(AMR.strings.cast_rewind_30s))
                         }
                         IconButton(
-                            onClick = {
-                                client?.let { remoteClient ->
-                                    if (isPlaying) remoteClient.pause() else remoteClient.play()
-                                }
-                            },
+                            onClick = { castManager.togglePlayPause() },
                         ) {
                             Icon(
                                 if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,

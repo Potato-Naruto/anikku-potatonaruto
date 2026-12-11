@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.GetApp
 import androidx.compose.material.icons.outlined.History
@@ -44,6 +45,7 @@ import eu.kanade.tachiyomi.util.system.openInBrowser
 import tachiyomi.core.common.Constants
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.ank.AMR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.ScrollbarLazyColumn
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -75,6 +77,9 @@ fun MoreScreen(
     // KMK -->
     onClickLibraryUpdateErrors: () -> Unit,
     // KMK <--
+    // ANK -->
+    onClickContinueWatching: () -> Unit,
+    // ANK <--
 ) {
     val uriHandler = LocalUriHandler.current
 
@@ -132,6 +137,16 @@ fun MoreScreen(
                 }
             }
             // SY <--
+
+            // ANK -->
+            item {
+                TextPreferenceWidget(
+                    title = stringResource(AMR.strings.continue_watching),
+                    icon = Icons.Filled.PlayArrow,
+                    onPreferenceClick = onClickContinueWatching,
+                )
+            }
+            // ANK <--
 
             item {
                 val downloadQueueState = downloadQueueStateProvider()

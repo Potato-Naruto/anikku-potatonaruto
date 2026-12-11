@@ -12,7 +12,7 @@ class LibraryFlagsTest {
     @Test
     fun `Check the amount of flags`() {
         LibraryDisplayMode.values.size shouldBe 5
-        LibrarySort.types.size shouldBe 12
+        LibrarySort.types.size shouldBe 13
         LibrarySort.directions.size shouldBe 2
     }
 

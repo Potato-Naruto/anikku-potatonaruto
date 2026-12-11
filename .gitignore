@@ -18,6 +18,14 @@ local.properties
 .DS_Store
 
 /app/client_secrets.json
+# ANK: local build transcripts of the release/desktop packaging runs
+/app/build-*.log
+/desktop/build-msi.log
+# ANK: the bundled OAuth clients (installed + web, with client secret) are written by CI
+# from the GOOGLE_CLIENT_SECRETS_JSON secret and must never be committed
+/app/src/main/assets/client_secrets.json
+# ANK: OAuth client downloads from Google Cloud (client_secret_<id>.json)
+/client_secret*.json
 /app/google-services.json
 *.jks
 # ANK: release signing material must never be committed
