@@ -36,7 +36,7 @@ fun LibraryPager(
     selection: Set<Long>,
     searchQuery: String?,
     onGlobalSearchClicked: () -> Unit,
-    getCategoryForPage: (Int) -> Category,
+    getCategoryForPage: (Int) -> Category?,
     getDisplayMode: (Int) -> PreferenceMutableState<LibraryDisplayMode>,
     getColumnsForOrientation: (Boolean) -> PreferenceMutableState<Int>,
     getItemsForCategory: (Category) -> List<LibraryItem>,
@@ -59,7 +59,9 @@ fun LibraryPager(
                 // To make sure only one offscreen page is being composed
                 return@HorizontalPager
             }
-            val category = getCategoryForPage(page)
+            // ANK: a filter can shorten the category list while the pager still sits on the old
+            // page, so a page that no longer exists is simply not drawn.
+            val category = getCategoryForPage(page) ?: return@HorizontalPager
             val items = getItemsForCategory(category)
 
             if (items.isEmpty()) {
@@ -142,6 +144,22 @@ fun LibraryPager(
                     )
                 }
                 // KMK <--
+                // ANK: a mode this build does not know (a value left in the preferences by
+                // another build) still draws a grid instead of taking the library down.
+                else -> {
+                    LibraryCompactGrid(
+                        items = items,
+                        showTitle = true,
+                        columns = columns,
+                        contentPadding = contentPadding,
+                        selection = selection,
+                        onClick = onClickManga,
+                        onLongClick = onLongClickManga,
+                        onClickContinueReading = onClickContinueReading,
+                        searchQuery = searchQuery,
+                        onGlobalSearchClicked = onGlobalSearchClicked,
+                    )
+                }
             }
         }
     }

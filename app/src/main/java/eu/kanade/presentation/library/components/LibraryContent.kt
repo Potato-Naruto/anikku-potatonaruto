@@ -108,7 +108,9 @@ fun LibraryContent(
                 selection = selection,
                 searchQuery = searchQuery,
                 onGlobalSearchClicked = onGlobalSearchClicked,
-                getCategoryForPage = { page -> categories[page] },
+                // ANK: filters can drop categories while the pager keeps its page index, so a
+                // page past the end is answered with null rather than an index crash.
+                getCategoryForPage = { page -> categories.getOrNull(page) },
                 getDisplayMode = getDisplayMode,
                 getColumnsForOrientation = getColumnsForOrientation,
                 getItemsForCategory = getItemsForCategory,
