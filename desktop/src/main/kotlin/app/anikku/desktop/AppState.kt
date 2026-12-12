@@ -19,6 +19,7 @@ import app.anikku.desktop.data.GoogleAccountStore
 import app.anikku.desktop.data.GoogleAuth
 import app.anikku.desktop.data.LibraryScanner
 import app.anikku.desktop.data.MirrorAudioPlayer
+import app.anikku.desktop.data.MirrorProbe
 import app.anikku.desktop.data.MirrorState
 import app.anikku.desktop.data.RemoteProgress
 import app.anikku.desktop.data.Series
@@ -100,6 +101,7 @@ class AppState(
     // ANK: the Google account is what makes progress follow the user instead of the Wi-Fi.
     private val accountStore = GoogleAccountStore()
     private val accountScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val mirrorScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var accountJob: Job? = null
 
     var googleAccount by mutableStateOf(accountStore.load())
@@ -121,11 +123,7 @@ class AppState(
     init {
         if (settings.desktopSyncEnabled) startSyncServer()
         if (settings.cloudSyncEnabled && googleAccount.signedIn) startAccountSync()
-        // A mirror that survived a restart keeps its sound, exactly like the picture in the mirror tab.
-        if (settings.mirror.active) {
-            mirrorAudio.setVolume(settings.mirrorVolume)
-            mirrorAudio.play(settings.mirror.url)
-        }
+        resumeMirror(settings.mirror)
     }
 
     val visibleSeries: List<Series>
@@ -156,8 +154,13 @@ class AppState(
             textColor = settings.captionTextColor,
         )
 
-    /** Where the phone's screen is mirrored to, announced over the sync server. */
-    var mirror by mutableStateOf(settings.mirror)
+    /**
+     * Where the phone's screen is mirrored to, announced over the sync server.
+     *
+     * A mirror the last run left in the settings is not shown here until the phone confirms it is
+     * still capturing, so starting this app never opens a mirror to a phone that is not there.
+     */
+    var mirror by mutableStateOf(settings.mirror.copy(active = false))
         private set
 
     /** Window-level fullscreen for the player, switched off when the player closes. */
@@ -579,6 +582,38 @@ class AppState(
 
     fun setCaptionTextColor(color: Int?) {
         persist(settings.copy(captionTextColor = color))
+    }
+
+    /**
+     * Takes back the mirror the last run saved, but only if the phone still captures for it.
+     *
+     * The phone announces a mirror while it runs and says nothing when this app is restarted, so
+     * the saved mirror is asked about once instead of being retried at an address that is gone.
+     */
+    private fun resumeMirror(saved: MirrorState) {
+        if (!saved.active) return
+        if (saved.url.isBlank()) return forgetMirror()
+        mirrorScope.launch {
+            val live = withContext(Dispatchers.IO) { MirrorProbe.isLive(saved.url) }
+            if (!live) {
+                forgetMirror()
+                return@launch
+            }
+            // The phone may have announced a mirror of its own while this one was being checked.
+            if (mirror.active) return@launch
+            mirror = saved
+            mirrorSeq++
+            mirrorAudio.setVolume(settings.mirrorVolume)
+            mirrorAudio.play(saved.url)
+        }
+    }
+
+    /** Forgets a mirror this app remembered but the phone no longer runs. */
+    private fun forgetMirror() {
+        mirror = mirror.copy(active = false, url = "")
+        if (settings.mirror.active || settings.mirror.url.isNotBlank()) {
+            persist(settings.copy(mirror = mirror))
+        }
     }
 
     private fun startSyncServer() {
