@@ -44,8 +44,8 @@ android {
     defaultConfig {
         applicationId = "app.anikku"
 
-        versionCode = 15
-        versionName = "0.2.8"
+        versionCode = 16
+        versionName = "0.2.9"
 
         buildConfigField("String", "COMMIT_COUNT", "\"${getCommitCount()}\"")
         buildConfigField("String", "COMMIT_SHA", "\"${getGitSha()}\"")

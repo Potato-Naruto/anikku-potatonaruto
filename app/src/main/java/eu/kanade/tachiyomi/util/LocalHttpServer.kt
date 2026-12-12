@@ -47,6 +47,24 @@ class LocalHttpServer(
                 frame.size.toLong(),
             )
         }
+        // ANK: the mirror's picture as one long-lived stream. The desktop opens this once and
+        // reads frames as they arrive, instead of opening a connection for every picture.
+        if (session.uri == MIRROR_STREAM_PATH) {
+            if (!ScreenMirror.active) {
+                return newFixedLengthResponse(
+                    Response.Status.SERVICE_UNAVAILABLE,
+                    TEXT_PLAIN,
+                    "Not mirroring",
+                )
+            }
+            val response = newChunkedResponse(
+                Response.Status.OK,
+                MIRROR_STREAM_TYPE,
+                ScreenMirror.stream(),
+            )
+            response.addHeader("X-Frame-Format", "length-prefixed-jpeg")
+            return response
+        }
         if (session.uri == MIRROR_STATUS_PATH) {
             val body = """{"active":${ScreenMirror.active},"width":${ScreenMirror.width},""" +
                 """"height":${ScreenMirror.height},"frame":${ScreenMirror.frameSeq},""" +
@@ -264,7 +282,9 @@ class LocalHttpServer(
         const val PROXY_PATH = "/proxy"
         const val URL_PARAM = "url"
         const val MIRROR_FRAME_PATH = "/mirror/frame"
+        const val MIRROR_STREAM_PATH = "/mirror/stream"
         const val MIRROR_STATUS_PATH = "/mirror/status"
+        const val MIRROR_STREAM_TYPE = "application/x-anikku-mirror"
         const val MIRROR_AUDIO_PATH = "/mirror/audio"
         const val TEXT_PLAIN = "text/plain"
         const val PLAYLIST_MIME = "application/vnd.apple.mpegurl"
