@@ -22,6 +22,7 @@
 
 package eu.kanade.tachiyomi.ui.player
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.PictureInPictureParams
 import android.content.BroadcastReceiver
@@ -158,11 +159,28 @@ class PlayerActivity : BaseActivity() {
     }
 
     /**
+     * Asked before the capture picker: playback capture counts as a recording, so without this the
+     * mirror shares the picture only.
+     */
+    private val mirrorAudioLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) {
+        mirrorLauncher.launch(ScreenMirrorService.captureIntent(this))
+    }
+
+    /**
      * Casts this player the way Miracast does: this phone keeps playing and the desktop shows the
      * picture, so a stream the desktop cannot open itself still appears there.
      */
     fun mirrorPlayerToDesktop() {
-        mirrorLauncher.launch(ScreenMirrorService.captureIntent(this))
+        val needsAudioPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+        if (needsAudioPermission) {
+            runCatching { mirrorAudioLauncher.launch(Manifest.permission.RECORD_AUDIO) }
+                .onFailure { mirrorLauncher.launch(ScreenMirrorService.captureIntent(this)) }
+        } else {
+            mirrorLauncher.launch(ScreenMirrorService.captureIntent(this))
+        }
     }
     // ANK <--
 

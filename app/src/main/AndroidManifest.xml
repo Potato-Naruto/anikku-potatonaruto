@@ -53,6 +53,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- ANK: mirroring the phone's screen (or a single app) to the desktop app -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <!-- ANK: the mirror's sound. Screen capture has no audio, so the phone records the
+         playback it is sharing (Android 10+) and streams it to the desktop. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <application
         android:name=".App"

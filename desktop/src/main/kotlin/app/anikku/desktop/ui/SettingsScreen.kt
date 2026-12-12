@@ -59,7 +59,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-private const val APP_VERSION = "0.6.4"
+private const val APP_VERSION = "0.6.9"
 
 @Composable
 fun SettingsScreen(

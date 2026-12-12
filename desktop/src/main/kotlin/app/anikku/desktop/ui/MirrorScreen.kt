@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,8 +25,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.anikku.desktop.AppState
@@ -38,7 +35,6 @@ import kotlinx.coroutines.withContext
 import org.jetbrains.skia.Image
 import java.net.HttpURLConnection
 import java.net.URL
-import kotlin.math.min
 
 private const val FRAME_INTERVAL_MS = 100L
 private const val TIMEOUT_MS = 3_000
@@ -105,7 +101,8 @@ fun MirrorScreen(state: AppState) {
                     text = "On the phone open More → Settings → Data and storage → Desktop app and " +
                         "tap \"Cast phone screen to desktop\". On Android 14 and newer the system " +
                         "dialog lets you share only Anikku instead of the whole screen. The phone " +
-                        "must be on the same Wi-Fi as this computer.",
+                        "must be on the same Wi-Fi as this computer, and it offers its sound when " +
+                        "it is allowed to record audio.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -116,7 +113,8 @@ fun MirrorScreen(state: AppState) {
             PhoneFrame(frame = frame, problem = problem, modifier = Modifier.weight(1f))
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "The phone is sharing its screen. Stop it from the phone's notification.",
+                text = "The phone is sharing its screen and its sound. Stop it from the phone's " +
+                    "notification.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -125,36 +123,25 @@ fun MirrorScreen(state: AppState) {
 }
 
 /**
- * The mirrored picture, sized from the real window.
+ * The mirrored picture, fitted to the space the window gives it.
  *
- * Measuring it freely drew the portrait frame at its own pixel size and pushed it out of the
- * window, so the size comes from [LocalWindowInfo] instead of from the layout.
+ * Measuring the image freely drew it at its own pixel size and pushed it out of the window, and a
+ * fixed cap shrank a landscape capture to a postage stamp, so the image is laid out with
+ * [ContentScale.Fit] inside the box that is actually available.
  */
 @Composable
 private fun PhoneFrame(frame: ImageBitmap?, problem: String?, modifier: Modifier = Modifier) {
-    val window = LocalWindowInfo.current.containerSize
-    val density = LocalDensity.current
-    // Everything in dp: the window size arrives in physical pixels while the layout is in dp, and
-    // mixing the two made the picture twice as wide as the space it had.
-    val maxWidth = minOf(with(density) { window.width.toDp() } * 0.5f, 240.dp)
-    val maxHeight = minOf(with(density) { window.height.toDp() } * 0.5f, 300.dp)
-
     Box(
         modifier = modifier.fillMaxWidth().background(Color.Black),
         contentAlignment = Alignment.Center,
     ) {
         if (frame != null) {
-            val imageWidth = with(density) { frame.width.toDp() }
-            val imageHeight = with(density) { frame.height.toDp() }
-            val scale = min(maxWidth / imageWidth, maxHeight / imageHeight)
-            if (scale.isFinite() && scale > 0f) {
-                Image(
-                    bitmap = frame,
-                    contentDescription = "Phone screen",
-                    contentScale = ContentScale.FillBounds,
-                    modifier = Modifier.size(imageWidth * scale, imageHeight * scale),
-                )
-            }
+            Image(
+                bitmap = frame,
+                contentDescription = "Phone screen",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().padding(8.dp),
+            )
         }
         problem?.let {
             Text(

@@ -18,6 +18,7 @@ import app.anikku.desktop.data.GoogleAccount
 import app.anikku.desktop.data.GoogleAccountStore
 import app.anikku.desktop.data.GoogleAuth
 import app.anikku.desktop.data.LibraryScanner
+import app.anikku.desktop.data.MirrorAudioPlayer
 import app.anikku.desktop.data.MirrorState
 import app.anikku.desktop.data.RemoteProgress
 import app.anikku.desktop.data.Series
@@ -70,6 +71,10 @@ class AppState(
     var castSeq by mutableStateOf(0L)
         private set
 
+    /** Bumped when the phone starts mirroring, so the window comes back for it like for a cast. */
+    var mirrorSeq by mutableStateOf(0L)
+        private set
+
     var syncRunning by mutableStateOf(false)
         private set
 
@@ -78,6 +83,9 @@ class AppState(
 
     private var syncServer: SyncServer? = null
     private var discovery: DiscoveryResponder? = null
+
+    /** Plays the sound the phone records along with the mirrored screen. */
+    private val mirrorAudio = MirrorAudioPlayer()
 
     // The phone's cast is a session: its controls drive [castPlayer] until the cast ends.
     private var activeCast: CastRequest? = null
@@ -113,6 +121,8 @@ class AppState(
     init {
         if (settings.desktopSyncEnabled) startSyncServer()
         if (settings.cloudSyncEnabled && googleAccount.signedIn) startAccountSync()
+        // A mirror that survived a restart keeps its sound, exactly like the picture in the mirror tab.
+        if (settings.mirror.active) mirrorAudio.play(settings.mirror.url)
     }
 
     val visibleSeries: List<Series>
@@ -580,6 +590,11 @@ class AppState(
 
                 override fun setMirror(state: MirrorState) {
                     mirror = state
+                    // The mirror is worthless in a hidden or minimised window, so a new one
+                    // brings this app to the front the same way a cast does.
+                    if (state.active) mirrorSeq++
+                    // The phone records the mirror's sound separately, so follow it while it lasts.
+                    if (state.active) mirrorAudio.play(state.url) else mirrorAudio.stop()
                     // Kept in the settings so restarting this app does not forget a live mirror.
                     persist(settings.copy(mirror = state))
                 }

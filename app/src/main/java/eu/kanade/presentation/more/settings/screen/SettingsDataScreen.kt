@@ -1,9 +1,12 @@
 package eu.kanade.presentation.more.settings.screen
 
+import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -40,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -989,6 +993,18 @@ object SettingsDataScreen : SearchableSettings {
                 ScreenMirror.mirroring.value = false
             }
         }
+        // ANK: playback capture counts as a recording, so the mirror only carries sound when this
+        // is allowed. A refusal still opens the picker, just for a silent mirror.
+        val mirrorAudioPermission = rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission(),
+        ) {
+            runCatching {
+                screenCastLauncher.launch(ScreenMirrorService.captureIntent(context))
+            }.onFailure {
+                ScreenMirror.mirroring.value = false
+                context.toast(AMR.strings.pref_screen_cast_failed)
+            }
+        }
 
         return Preference.PreferenceGroup(
             title = stringResource(AMR.strings.pref_desktop_sync_group),
@@ -1036,6 +1052,12 @@ object SettingsDataScreen : SearchableSettings {
                         }
                     },
                 ),
+                // ANK: the phone sleeping ends the mirror, so keep the display awake while it runs.
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = syncPreferences.mirrorKeepAwake(),
+                    title = stringResource(AMR.strings.pref_screen_cast_keep_awake),
+                    subtitle = stringResource(AMR.strings.pref_screen_cast_keep_awake_summ),
+                ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(AMR.strings.pref_screen_cast),
                     subtitle = stringResource(AMR.strings.pref_screen_cast_summ),
@@ -1043,8 +1065,18 @@ object SettingsDataScreen : SearchableSettings {
                         // ANK: set before the picker opens, so no window is secure while the
                         // system builds the list of apps that can be shared.
                         ScreenMirror.mirroring.value = true
+                        // Asked first so the desktop gets the sound too, not just the picture.
+                        val needsAudioPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                            ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.RECORD_AUDIO,
+                            ) != PackageManager.PERMISSION_GRANTED
                         runCatching {
-                            screenCastLauncher.launch(ScreenMirrorService.captureIntent(context))
+                            if (needsAudioPermission) {
+                                mirrorAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
+                            } else {
+                                screenCastLauncher.launch(ScreenMirrorService.captureIntent(context))
+                            }
                         }.onFailure {
                             ScreenMirror.mirroring.value = false
                             context.toast(AMR.strings.pref_screen_cast_failed)

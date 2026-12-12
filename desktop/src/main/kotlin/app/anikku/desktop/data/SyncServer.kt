@@ -190,7 +190,7 @@ class SyncServer(
     private data class MergeResponse(val merged: Int)
 
     companion object {
-        const val VERSION = "0.6.4"
+        const val VERSION = "0.6.9"
 
         /** IPv4 addresses of this machine on the local network, for the phone to connect to. */
         fun localAddresses(): List<String> = runCatching {

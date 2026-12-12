@@ -1,16 +1,22 @@
 package eu.kanade.tachiyomi.data.desktopsync
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioPlaybackCaptureConfiguration
+import android.media.AudioRecord
 import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionConfig
@@ -19,6 +25,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.IntentCompat
@@ -42,6 +49,9 @@ import kotlin.math.roundToInt
  * The capture runs through [MediaProjection], so on Android 14 and newer the system dialog lets the
  * user share a single app instead of the whole screen. Frames are turned into JPEGs and served by
  * the small local HTTP server, which the desktop polls at `/mirror/frame`.
+ *
+ * MediaProjection carries a picture but no sound, so the playback the phone is sharing is recorded
+ * alongside it (Android 10+) and streamed from `/mirror/audio` as raw PCM.
  */
 class ScreenMirrorService : Service() {
     companion object {
@@ -57,6 +67,12 @@ class ScreenMirrorService : Service() {
         private const val MAX_WIDTH = 960
         private const val JPEG_QUALITY = 55
         private const val FRAME_INTERVAL_MS = 110L
+
+        /** 100 ms of stereo 16-bit audio per read: small enough to keep the sound in step. */
+        private const val AUDIO_CHUNK_BYTES = 17_640
+
+        /** Safety cap on the screen wake lock, so a forgotten mirror does not drain the phone. */
+        private const val WAKE_LOCK_TIMEOUT_MS = 6 * 60 * 60 * 1000L
 
         /**
          * The system picker that grants capture permission. On Android 14 and newer the user can
@@ -100,6 +116,9 @@ class ScreenMirrorService : Service() {
     private var width = 0
     private var height = 0
     private var lastFrameAt = 0L
+    private var audioRecord: AudioRecord? = null
+    private var audioThread: Thread? = null
+    private var wakeLock: PowerManager.WakeLock? = null
 
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
@@ -200,6 +219,8 @@ class ScreenMirrorService : Service() {
         val targetHeight = ((metrics.heightPixels * scale).roundToInt() / 2 * 2).coerceAtLeast(2)
 
         startCaptureOnDisplay(created, targetWidth, targetHeight, metrics.densityDpi)
+        startAudio(created)
+        keepScreenOn()
 
         // The desktop fetches frames from this server, so make sure it is up.
         runCatching { startService(Intent(this, LocalHttpServerService::class.java)) }
@@ -225,6 +246,119 @@ class ScreenMirrorService : Service() {
             handler,
         )
         logcat(LogPriority.DEBUG) { "Screen mirror: capturing ${w}x$h" }
+    }
+
+    /**
+     * Records the sound of the app being mirrored, so the desktop plays it with the picture.
+     *
+     * Playback capture needs the microphone permission (the system treats it as a recording) and
+     * Android 10, where it was introduced; without either the mirror simply stays silent.
+     */
+    private fun startAudio(mediaProjection: MediaProjection) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            logcat(LogPriority.DEBUG) { "Screen mirror: no playback capture before Android 10" }
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            logcat(LogPriority.DEBUG) { "Screen mirror: no microphone permission, mirroring silently" }
+            return
+        }
+
+        val configuration = AudioPlaybackCaptureConfiguration.Builder(mediaProjection)
+            .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
+            .addMatchingUsage(AudioAttributes.USAGE_GAME)
+            .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
+            .build()
+        val format = AudioFormat.Builder()
+            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+            .setSampleRate(MirrorAudio.DEFAULT_SAMPLE_RATE)
+            .setChannelMask(AudioFormat.CHANNEL_IN_STEREO)
+            .build()
+
+        val record = runCatching {
+            val minimum = AudioRecord.getMinBufferSize(
+                MirrorAudio.DEFAULT_SAMPLE_RATE,
+                AudioFormat.CHANNEL_IN_STEREO,
+                AudioFormat.ENCODING_PCM_16BIT,
+            )
+            AudioRecord.Builder()
+                .setAudioFormat(format)
+                .setBufferSizeInBytes(maxOf(minimum, AUDIO_CHUNK_BYTES * 2))
+                .setAudioPlaybackCaptureConfig(configuration)
+                .build()
+        }.getOrNull()
+
+        if (record == null || record.state != AudioRecord.STATE_INITIALIZED) {
+            xLogE("Screen mirror: the phone would not start playback capture")
+            runCatching { record?.release() }
+            return
+        }
+
+        audioRecord = record
+        MirrorAudio.start(record.sampleRate, record.channelCount)
+        val started = runCatching { record.startRecording() }.isSuccess
+        if (!started) {
+            xLogE("Screen mirror: playback capture did not start")
+            stopAudio()
+            return
+        }
+
+        audioThread = Thread({ pumpAudio(record) }, "anikku-mirror-audio").also { it.start() }
+        logcat(LogPriority.DEBUG) {
+            "Screen mirror: recording ${record.sampleRate}Hz ${record.channelCount}ch audio"
+        }
+    }
+
+    /**
+     * Keeps the display awake for as long as anything is mirrored.
+     *
+     * A phone left alone turns its screen off, which also blacks the capture out on the desktop,
+     * so the screen stays on until the cast ends or the preference turns this off.
+     */
+    @Suppress("DEPRECATION")
+    private fun keepScreenOn() {
+        if (!syncPreferences.mirrorKeepAwake().get()) return
+        releaseWakeLock()
+        val lock = runCatching {
+            (getSystemService(Context.POWER_SERVICE) as PowerManager).newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                "anikku:screen-mirror",
+            )
+        }.getOrNull() ?: return
+        lock.setReferenceCounted(false)
+        runCatching { lock.acquire(WAKE_LOCK_TIMEOUT_MS) }
+        wakeLock = lock
+        logcat(LogPriority.DEBUG) { "Screen mirror: keeping the screen awake" }
+    }
+
+    private fun releaseWakeLock() {
+        runCatching { wakeLock?.release() }
+        wakeLock = null
+    }
+
+    /** Copies the recorded sound into [MirrorAudio] until the capture stops. */
+    private fun pumpAudio(record: AudioRecord) {
+        val buffer = ByteArray(AUDIO_CHUNK_BYTES)
+        while (MirrorAudio.active) {
+            val read = runCatching { record.read(buffer, 0, buffer.size) }.getOrDefault(-1)
+            if (read < 0) break
+            if (read == 0) continue
+            MirrorAudio.push(buffer, read)
+        }
+    }
+
+    private fun stopAudio() {
+        MirrorAudio.stop()
+        val record = audioRecord
+        audioRecord = null
+        if (record != null) {
+            runCatching { record.stop() }
+            runCatching { record.release() }
+        }
+        audioThread?.let { worker ->
+            runCatching { worker.join(500) }
+        }
+        audioThread = null
     }
 
     /** Single-app capture can change size when the shared app is resized or rotated. */
@@ -268,8 +402,12 @@ class ScreenMirrorService : Service() {
     }
 
     private fun endCapture() {
+        releaseWakeLock()
+        stopAudio()
         ScreenMirror.reset()
-        if (projection != null) announce(active = false)
+        // Announced even when no capture ever ran: a refused permission otherwise left the
+        // desktop waiting for a mirror that is not there.
+        announce(active = false)
         runCatching { projection?.unregisterCallback(projectionCallback) }
         releaseDisplay()
         runCatching { projection?.stop() }

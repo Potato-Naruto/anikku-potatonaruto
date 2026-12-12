@@ -159,6 +159,11 @@ class SyncPreferences(
         Preference.appStateKey("pref_desktop_sync_enabled"),
         true,
     )
+    // ANK: on by default, because a sleeping phone turns the mirrored picture black.
+    fun mirrorKeepAwake() = preferenceStore.getBoolean(
+        Preference.appStateKey("pref_mirror_keep_awake"),
+        true,
+    )
     fun desktopSyncHost() = preferenceStore.getString("desktop_sync_host", "")
     fun desktopSyncPort() = preferenceStore.getString("desktop_sync_port", "8585")
     // ANK <--

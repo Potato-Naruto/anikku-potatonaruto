@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.torrentServer.service.TorrentServerService.Companion.applicationContext
 import logcat.LogPriority
@@ -85,6 +86,19 @@ class LocalHttpServerService : Service() {
             stopSelf()
         }
         return START_STICKY
+    }
+
+    /**
+     * Android 15 limits how long a `dataSync` foreground service may run and, once the limit is
+     * reached, expects the app to stop it. The desktop mirror needs the server for far longer than
+     * that, and the capture keeps its own foreground service running, so the server drops its
+     * notification and keeps serving instead of letting the system kill the whole app.
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        logcat(LogPriority.WARN) { "Local HTTP server reached the foreground service time limit" }
+        runCatching {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        }
     }
 
     override fun onDestroy() {

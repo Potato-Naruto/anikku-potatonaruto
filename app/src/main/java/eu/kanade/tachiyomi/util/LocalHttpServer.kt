@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.ContentResolver
 import androidx.core.net.toUri
 import eu.kanade.tachiyomi.data.desktopsync.DesktopCastSource
+import eu.kanade.tachiyomi.data.desktopsync.MirrorAudio
 import eu.kanade.tachiyomi.data.desktopsync.ScreenMirror
 import fi.iki.elonen.NanoHTTPD
 import logcat.LogPriority
@@ -48,8 +49,25 @@ class LocalHttpServer(
         }
         if (session.uri == MIRROR_STATUS_PATH) {
             val body = """{"active":${ScreenMirror.active},"width":${ScreenMirror.width},""" +
-                """"height":${ScreenMirror.height},"frame":${ScreenMirror.frameSeq}}"""
+                """"height":${ScreenMirror.height},"frame":${ScreenMirror.frameSeq},""" +
+                """"audio":${MirrorAudio.active}}"""
             return newFixedLengthResponse(Response.Status.OK, "application/json", body)
+        }
+        // ANK: the mirror's sound. Screen capture has none, so the phone records its playback and
+        // the desktop plays these raw samples as they arrive.
+        if (session.uri == MIRROR_AUDIO_PATH) {
+            if (!MirrorAudio.active) {
+                return newFixedLengthResponse(
+                    Response.Status.SERVICE_UNAVAILABLE,
+                    TEXT_PLAIN,
+                    "Not recording audio",
+                )
+            }
+            val response = newChunkedResponse(Response.Status.OK, "audio/L16", MirrorAudio.stream())
+            response.addHeader("X-Sample-Rate", MirrorAudio.sampleRate.toString())
+            response.addHeader("X-Channels", MirrorAudio.channels.toString())
+            response.addHeader("X-Bits-Per-Sample", MirrorAudio.BITS_PER_SAMPLE.toString())
+            return response
         }
 
         val uriParam = params["uri"]?.get(0) ?: return newFixedLengthResponse(
@@ -247,6 +265,7 @@ class LocalHttpServer(
         const val URL_PARAM = "url"
         const val MIRROR_FRAME_PATH = "/mirror/frame"
         const val MIRROR_STATUS_PATH = "/mirror/status"
+        const val MIRROR_AUDIO_PATH = "/mirror/audio"
         const val TEXT_PLAIN = "text/plain"
         const val PLAYLIST_MIME = "application/vnd.apple.mpegurl"
         const val USER_AGENT = "Anikku"
