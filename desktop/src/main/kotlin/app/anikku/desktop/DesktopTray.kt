@@ -16,6 +16,7 @@ import javax.imageio.ImageIO
  */
 class DesktopTray(
     private val onOpen: () -> Unit,
+    private val onStopMirror: () -> Unit,
     private val onQuit: () -> Unit,
 ) {
     val available: Boolean = SystemTray.isSupported()
@@ -26,6 +27,9 @@ class DesktopTray(
         if (!available || icon != null) return
         val menu = PopupMenu()
         menu.add(MenuItem("Open Anikku").apply { addActionListener { onOpen() } })
+        // A mirror outliving its phone keeps the window open and the sound line busy, so it can be
+        // dismissed without finding the phone first. The phone keeps sharing until stopped there.
+        menu.add(MenuItem("Stop mirroring here").apply { addActionListener { onStopMirror() } })
         menu.addSeparator()
         menu.add(MenuItem("Quit Anikku").apply { addActionListener { onQuit() } })
 

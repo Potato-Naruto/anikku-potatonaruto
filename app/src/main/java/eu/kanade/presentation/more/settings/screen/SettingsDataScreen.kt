@@ -1058,6 +1058,41 @@ object SettingsDataScreen : SearchableSettings {
                     title = stringResource(AMR.strings.pref_screen_cast_keep_awake),
                     subtitle = stringResource(AMR.strings.pref_screen_cast_keep_awake_summ),
                 ),
+                // ANK: these three trade sharpness for a steady picture, which is what a weak Wi-Fi
+                // needs. They are read when the cast starts, so the change shows up on the next one.
+                Preference.PreferenceItem.ListPreference(
+                    preference = syncPreferences.mirrorMaxWidth(),
+                    entries = persistentMapOf(
+                        720 to stringResource(AMR.strings.pref_screen_cast_res_small),
+                        960 to stringResource(AMR.strings.pref_screen_cast_res_medium),
+                        1280 to stringResource(AMR.strings.pref_screen_cast_res_large),
+                        1600 to stringResource(AMR.strings.pref_screen_cast_res_full),
+                    ),
+                    title = stringResource(AMR.strings.pref_screen_cast_resolution),
+                    onValueChanged = { true },
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = syncPreferences.mirrorJpegQuality(),
+                    entries = persistentMapOf(
+                        40 to stringResource(AMR.strings.pref_screen_cast_quality_low),
+                        55 to stringResource(AMR.strings.pref_screen_cast_quality_balanced),
+                        75 to stringResource(AMR.strings.pref_screen_cast_quality_high),
+                        92 to stringResource(AMR.strings.pref_screen_cast_quality_max),
+                    ),
+                    title = stringResource(AMR.strings.pref_screen_cast_quality),
+                    onValueChanged = { true },
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = syncPreferences.mirrorFrameRate(),
+                    entries = persistentMapOf(
+                        5 to stringResource(AMR.strings.pref_screen_cast_fps_5),
+                        9 to stringResource(AMR.strings.pref_screen_cast_fps_9),
+                        15 to stringResource(AMR.strings.pref_screen_cast_fps_15),
+                        24 to stringResource(AMR.strings.pref_screen_cast_fps_24),
+                    ),
+                    title = stringResource(AMR.strings.pref_screen_cast_frame_rate),
+                    onValueChanged = { true },
+                ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(AMR.strings.pref_screen_cast),
                     subtitle = stringResource(AMR.strings.pref_screen_cast_summ),

@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +41,12 @@ import java.net.URL
 private const val FRAME_INTERVAL_MS = 100L
 private const val TIMEOUT_MS = 3_000
 
+/** Longest pause between two attempts while the phone is not answering. */
+private const val MAX_RETRY_DELAY_MS = 2_000L
+
+/** Failed fetches in a row before the mirror is called dead instead of merely slow. */
+private const val DEAD_AFTER = 15
+
 /**
  * The phone's screen, mirrored over the Wi-Fi.
  *
@@ -55,18 +63,28 @@ fun MirrorScreen(state: AppState) {
         frame = null
         problem = null
         if (url == null) return@LaunchedEffect
+        var failures = 0
         while (isActive) {
             val bytes = withContext(Dispatchers.IO) { fetchFrame(url) }
             if (bytes == null) {
-                problem = "Waiting for the phone's screen…"
-            } else {
-                val decoded = runCatching { Image.makeFromEncoded(bytes).toComposeImageBitmap() }.getOrNull()
-                if (decoded != null) {
-                    frame = decoded
-                    problem = null
+                failures++
+                problem = if (failures >= DEAD_AFTER) {
+                    "The phone stopped sending its screen. Stop the cast there and start it again."
                 } else {
-                    problem = "The phone sent a frame this app could not read"
+                    "Waiting for the phone's screen…"
                 }
+                // A phone that went away or slept is not asked ten times a second; the pause
+                // grows until it comes back, so the mirror does not hammer a dead address.
+                delay(minOf(FRAME_INTERVAL_MS * failures, MAX_RETRY_DELAY_MS))
+                continue
+            }
+            failures = 0
+            val decoded = runCatching { Image.makeFromEncoded(bytes).toComposeImageBitmap() }.getOrNull()
+            if (decoded != null) {
+                frame = decoded
+                problem = null
+            } else {
+                problem = "The phone sent a frame this app could not read"
             }
             delay(FRAME_INTERVAL_MS)
         }
@@ -112,9 +130,30 @@ fun MirrorScreen(state: AppState) {
         } else {
             PhoneFrame(frame = frame, problem = problem, modifier = Modifier.weight(1f))
             Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "Sound",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(12.dp))
+                Slider(
+                    value = state.settings.mirrorVolume.toFloat(),
+                    onValueChange = { state.setMirrorVolume(it.toInt()) },
+                    valueRange = 0f..100f,
+                    modifier = Modifier.width(220.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "${state.settings.mirrorVolume}%",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.weight(1f))
+            }
             Text(
                 text = "The phone is sharing its screen and its sound. Stop it from the phone's " +
-                    "notification.",
+                    "notification, or from the tray menu on this computer.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

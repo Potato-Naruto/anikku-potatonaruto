@@ -164,6 +164,20 @@ class SyncPreferences(
         Preference.appStateKey("pref_mirror_keep_awake"),
         true,
     )
+    // ANK: the mirrored picture is only as good as these three, and a weak Wi-Fi needs a smaller
+    // one, so they are picked here instead of being fixed in the capture service.
+    fun mirrorMaxWidth() = preferenceStore.getInt(
+        Preference.appStateKey("pref_mirror_max_width"),
+        960,
+    )
+    fun mirrorJpegQuality() = preferenceStore.getInt(
+        Preference.appStateKey("pref_mirror_jpeg_quality"),
+        55,
+    )
+    fun mirrorFrameRate() = preferenceStore.getInt(
+        Preference.appStateKey("pref_mirror_frame_rate"),
+        9,
+    )
     fun desktopSyncHost() = preferenceStore.getString("desktop_sync_host", "")
     fun desktopSyncPort() = preferenceStore.getString("desktop_sync_port", "8585")
     // ANK <--

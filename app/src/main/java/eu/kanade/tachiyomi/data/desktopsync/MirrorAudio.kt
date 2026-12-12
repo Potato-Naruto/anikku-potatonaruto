@@ -42,11 +42,21 @@ object MirrorAudio {
      * Roughly 1.5 seconds of audio: enough to ride out a stall in the Wi-Fi, short enough that the
      * sound never drifts far behind the picture.
      */
-    private const val MAX_BYTES = DEFAULT_SAMPLE_RATE * DEFAULT_CHANNELS * (BITS_PER_SAMPLE / 8) * 3 / 2
+    private const val MAX_SECONDS = 1.5
+
+    /**
+     * The cap on queued bytes, worked out for the format the device actually reported.
+     *
+     * [start] replaces [sampleRate] and [channels] with the record's own values, so a cap derived
+     * from the defaults would be wrong for any device that records at another rate or in mono.
+     */
+    private var maxBytes =
+        (MAX_SECONDS * DEFAULT_SAMPLE_RATE * DEFAULT_CHANNELS * (BITS_PER_SAMPLE / 8)).toInt()
 
     fun start(recordSampleRate: Int, recordChannels: Int) {
         sampleRate = if (recordSampleRate > 0) recordSampleRate else DEFAULT_SAMPLE_RATE
         channels = if (recordChannels > 0) recordChannels else DEFAULT_CHANNELS
+        maxBytes = (MAX_SECONDS * sampleRate * channels * (BITS_PER_SAMPLE / 8)).toInt()
         lock.withLock {
             chunks.clear()
             queued = 0
@@ -67,7 +77,7 @@ object MirrorAudio {
     fun push(bytes: ByteArray, length: Int) {
         if (length <= 0) return
         lock.withLock {
-            while (queued + length > MAX_BYTES && chunks.isNotEmpty()) {
+            while (queued + length > maxBytes && chunks.isNotEmpty()) {
                 queued -= chunks.removeFirst().size
             }
             chunks.addLast(bytes.copyOf(length))

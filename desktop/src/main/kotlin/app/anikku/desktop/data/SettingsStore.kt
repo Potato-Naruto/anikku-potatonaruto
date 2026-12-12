@@ -42,6 +42,8 @@ data class DesktopSettings(
     val desktopSyncEnabled: Boolean = true,
     val desktopSyncPort: Int = DEFAULT_SYNC_PORT,
     val mirrorAndroidCasts: Boolean = true,
+    /** Volume of the mirrored sound on this machine, in percent. */
+    val mirrorVolume: Int = 100,
     /**
      * Playback engine: "ffmpeg" decodes in the app itself, "vlc" drives an installed libvlc.
      * The built-in one is the default because a cast's separate audio file stays in sync there.

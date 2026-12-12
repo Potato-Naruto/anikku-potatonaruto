@@ -1,5 +1,8 @@
 name: Release Builder
-# Build a stable release on a tag v* newly pushed
+# Build a stable release on a tag v* newly pushed.
+#
+# This fork ships two artifacts per tag: the Android APKs (universal plus the four ABI splits, so
+# the in-app updater can pick the small arm64 one) and the Windows installer for the desktop app.
 
 on:
   push:
@@ -23,12 +26,14 @@ jobs:
       COMMIT_LOGS: ${{ steps.commit_logs.outputs.COMMIT_LOGS }}
       PREV_TAG_NAME: ${{ steps.previous_commit.outputs.PREV_TAG_NAME }}
     steps:
+      # The tag is kept whole (dots and dashes included): the asset names built from it are what
+      # the app's updater matches against, and it compares "vX.Y.Z".
       - name: Get tag name (${{ github.ref }})
         id: get_tag
         run: |
-          version_tag=$(echo ${GITHUB_REF/refs\/tags\//} | sed -r 's/^refs\/(heads|tags)\///' | sed -r 's/[-\/]+/_/g')
+          version_tag="${GITHUB_REF#refs/tags/}"
           echo "VERSION_TAG=$version_tag"
-          echo "VERSION_TAG=$version_tag" >> $GITHUB_OUTPUT
+          echo "VERSION_TAG=$version_tag" >> "$GITHUB_OUTPUT"
 
       - name: Clone Repository (${{ steps.get_tag.outputs.VERSION_TAG }})
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -43,42 +48,46 @@ jobs:
           exclude_types: "draft|prerelease"
           view_top: 1
 
-      - name: Curren commit
+      - name: Current commit
         id: current_commit
         run: |
-          commit_count=$(git rev-list --count HEAD)
           current_sha=$(git rev-parse --short HEAD)
-          echo "COMMIT_COUNT=$commit_count"
-          echo "COMMIT_COUNT=$commit_count" >> $GITHUB_OUTPUT
           echo "CURRENT_SHA=$current_sha"
-          echo "CURRENT_SHA=$current_sha" >> $GITHUB_OUTPUT
+          echo "CURRENT_SHA=$current_sha" >> "$GITHUB_OUTPUT"
 
       - name: Previous commit
         id: previous_commit
         run: |
-          commit_count_diff=$(git rev-list --count "${{ steps.last_release.outputs.tag_name }}"..HEAD)
+          prev_tag="${{ steps.last_release.outputs.tag_name }}"
 
-          # Fake at least 1 commits (to avoid no changes)
+          # The very first release of a fork has nothing behind it, so the whole history is listed.
+          if [ -n "$prev_tag" ] && git rev-parse -q --verify "refs/tags/$prev_tag" > /dev/null; then
+            commit_count_diff=$(git rev-list --count "$prev_tag"..HEAD)
+          else
+            commit_count_diff=$(git rev-list --count HEAD)
+            prev_tag=""
+          fi
+
+          # Fake at least one commit, so the notes are never empty.
           if [ "${commit_count_diff}" -eq 0 ]; then
             commit_count_diff=1
           fi
 
-          echo "commit_count_diff=$commit_count_diff"
-          prev_release_sha=$(git rev-parse --short HEAD~$commit_count_diff)
+          prev_release_sha=$(git rev-parse --short "HEAD~$commit_count_diff")
           echo "PREV_RELEASE_SHA=$prev_release_sha"
-          echo "PREV_RELEASE_SHA=$prev_release_sha" >> $GITHUB_OUTPUT
-          echo "PREV_TAG_NAME=${{ steps.last_release.outputs.tag_name }}"
-          echo "PREV_TAG_NAME=${{ steps.last_release.outputs.tag_name }}" >> $GITHUB_OUTPUT
+          echo "PREV_RELEASE_SHA=$prev_release_sha" >> "$GITHUB_OUTPUT"
+          echo "PREV_TAG_NAME=$prev_tag"
+          echo "PREV_TAG_NAME=$prev_tag" >> "$GITHUB_OUTPUT"
 
       - name: Commit logs
         id: commit_logs
         run: |
-          echo "COMMIT_LOGS<<{delimiter}
-          $(curl -H "Accept: application/vnd.github.v3+json" \
-            "https://api.github.com/repos/komikku-app/anikku/compare/${{ steps.previous_commit.outputs.PREV_RELEASE_SHA }}...${{ steps.current_commit.outputs.CURRENT_SHA }}" \
-            | jq '[.commits[]|{message:(.commit.message | split("\n")), username:.author.login}]' \
-            | jq -r '.[]|"- \(.message | first) (@\(.username))"')
-          {delimiter}" >> $GITHUB_OUTPUT
+          {
+            echo "COMMIT_LOGS<<{delimiter}"
+            git log --no-merges --pretty="- %s (@%an)" \
+              "${{ steps.previous_commit.outputs.PREV_RELEASE_SHA }}..HEAD"
+            echo "{delimiter}"
+          } >> "$GITHUB_OUTPUT"
 
   build-app:
     name: Build release app
@@ -97,13 +106,6 @@ jobs:
           java-version: 17
           distribution: temurin
 
-      - name: Write google-services.json
-        uses: DamianReeves/write-file-action@6929a9a6d1807689191dcc8bbe62b54d70a32b42 # v1.3
-        with:
-          path: app/google-services.json
-          contents: ${{ secrets.GOOGLE_SERVICES_JSON }}
-          write-mode: overwrite
-
       - name: Write client_secrets.json
         run: |
           if [ -n "$CLIENT_SECRETS" ]; then
@@ -112,6 +114,24 @@ jobs:
         env:
           CLIENT_SECRETS: ${{ secrets.GOOGLE_CLIENT_SECRETS_JSON }}
 
+      # The APK is signed by the build itself from keystore.properties, the same file the local
+      # release build uses, so a CI build and a local one upgrade each other.
+      - name: Write release keystore
+        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > anikku-release.jks
+          {
+            echo "storeFile=anikku-release.jks"
+            echo "storePassword=$STORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > keystore.properties
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+
       - name: Set up gradle
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
 
@@ -119,7 +139,7 @@ jobs:
         run: ./gradlew spotlessCheck
 
       - name: Build app
-        run: ./gradlew assembleRelease -Pinclude-telemetry -Penable-updater
+        run: ./gradlew assembleRelease -Penable-updater
 
       - name: Run unit tests
         run: ./gradlew testReleaseUnitTest
@@ -136,46 +156,75 @@ jobs:
           name: mapping-${{ github.sha }}
           path: app/build/outputs/mapping/release
 
+  build-desktop:
+    name: Build desktop installer
+    runs-on: 'windows-latest'
+    needs: prepare-build
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - name: Clone Repository (${{ needs.prepare-build.outputs.VERSION_TAG }})
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      # jpackage only builds a Windows MSI on Windows, which is why this job is not on ubuntu
+      # with the app. JDK 21 carries the jpackage and WiX support the installer needs.
+      - name: Set up JDK
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          java-version: 21
+          distribution: temurin
+
+      - name: Set up gradle
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
+
+      - name: Build installer
+        shell: bash
+        run: ./gradlew -p desktop packageMsi
+
+      - name: Name the installer after the tag
+        shell: bash
+        run: |
+          msi=$(ls desktop/build/compose/binaries/main/msi/*.msi | head -n 1)
+          cp "$msi" "Anikku-desktop-${{ needs.prepare-build.outputs.VERSION_TAG }}.msi"
+
+      - name: Upload installer
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: desktop-msi
+          path: Anikku-desktop-*.msi
+          retention-days: 1
+
   release-app:
     runs-on: 'ubuntu-24.04'
     needs:
       - prepare-build
       - build-app
+      - build-desktop
     steps:
       - name: Download artifacts
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           merge-multiple: true
 
-      - name: Sign APK
-        uses: r0adkll/sign-android-release@f30bdd30588842ac76044ecdbd4b6d0e3e813478
-        with:
-          releaseDirectory: app/build/outputs/apk/release
-          signingKeyBase64: ${{ secrets.SIGNING_KEY }}
-          alias: ${{ secrets.ALIAS }}
-          keyStorePassword: ${{ secrets.KEY_STORE_PASSWORD }}
-          keyPassword: ${{ secrets.KEY_PASSWORD }}
-        env:
-          BUILD_TOOLS_VERSION: '35.0.1'
-
-      - name: Get SHA & clean up build artifacts
-        id: get_sha
+      - name: Name the APKs after the tag
         run: |
           set -e
+          version="${{ needs.prepare-build.outputs.VERSION_TAG }}"
+          out=app/build/outputs/apk/release
+          mv "$out/app-universal-release.apk" "Anikku-$version.apk"
+          mv "$out/app-arm64-v8a-release.apk" "Anikku-arm64-v8a-$version.apk"
+          mv "$out/app-armeabi-v7a-release.apk" "Anikku-armeabi-v7a-$version.apk"
+          mv "$out/app-x86-release.apk" "Anikku-x86-$version.apk"
+          mv "$out/app-x86_64-release.apk" "Anikku-x86_64-$version.apk"
 
-          mv app/build/outputs/apk/release/app-universal-release-unsigned-signed.apk Anikku-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
-          mv app/build/outputs/apk/release/app-arm64-v8a-release-unsigned-signed.apk Anikku-arm64-v8a-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
-          mv app/build/outputs/apk/release/app-armeabi-v7a-release-unsigned-signed.apk Anikku-armeabi-v7a-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
-          mv app/build/outputs/apk/release/app-x86-release-unsigned-signed.apk Anikku-x86-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
-          mv app/build/outputs/apk/release/app-x86_64-release-unsigned-signed.apk Anikku-x86_64-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
-
+      # Published, not draft: the app's updater only sees finished releases, and a draft would
+      # leave every phone on the previous version.
       - name: Create release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ needs.prepare-build.outputs.VERSION_TAG }}
           name: Anikku ${{ needs.prepare-build.outputs.VERSION_TAG }}
           body: |
-            [![GitHub downloads](https://img.shields.io/github/downloads/komikku-app/anikku/${{ needs.prepare-build.outputs.VERSION_TAG }}/total?label=Downloaded&labelColor=27303D&color=0D1117&logo=github&logoColor=FFFFFF&style=flat)](https://github.com/komikku-app/anikku/releases/${{ needs.prepare-build.outputs.VERSION_TAG }})
+            [![GitHub downloads](https://img.shields.io/github/downloads/${{ github.repository }}/${{ needs.prepare-build.outputs.VERSION_TAG }}/total?label=Downloaded&labelColor=27303D&color=0D1117&logo=github&logoColor=FFFFFF&style=flat)](https://github.com/${{ github.repository }}/releases/${{ needs.prepare-build.outputs.VERSION_TAG }})
 
             #### What's Changed
             ##### New
@@ -186,9 +235,13 @@ jobs:
 
             ${{ needs.prepare-build.outputs.COMMIT_LOGS }}
 
+            ##### Desktop app
+
+            `Anikku-desktop-${{ needs.prepare-build.outputs.VERSION_TAG }}.msi` is the Windows installer for Anikku for desktop.
+
             ##### Based on
 
-            **Full Changelog**: [komikku-app/anikku@${{ needs.prepare-build.outputs.PREV_TAG_NAME }}...${{ needs.prepare-build.outputs.VERSION_TAG }}](https://github.com/komikku-app/anikku/compare/${{ needs.prepare-build.outputs.PREV_TAG_NAME }}...${{ needs.prepare-build.outputs.VERSION_TAG }})
+            **Full Changelog**: [${{ github.repository }}@${{ needs.prepare-build.outputs.PREV_TAG_NAME }}...${{ needs.prepare-build.outputs.VERSION_TAG }}](https://github.com/${{ github.repository }}/compare/${{ needs.prepare-build.outputs.PREV_TAG_NAME }}...${{ needs.prepare-build.outputs.VERSION_TAG }})
 
             <!-->
             > [!TIP]
@@ -200,6 +253,8 @@ jobs:
             Anikku-armeabi-v7a-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
             Anikku-x86-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
             Anikku-x86_64-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
-          draft: true
+            Anikku-desktop-${{ needs.prepare-build.outputs.VERSION_TAG }}.msi
+          fail_on_unmatched_files: false
+          draft: false
           prerelease: false
           token: ${{ secrets.GITHUB_TOKEN }}

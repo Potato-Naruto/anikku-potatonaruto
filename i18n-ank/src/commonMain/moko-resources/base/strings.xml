@@ -322,4 +322,20 @@
     <string name="pref_screen_cast_failed">This phone cannot share its screen</string>
     <string name="screen_cast_notification">Sharing this screen with Anikku on your computer</string>
     <string name="screen_cast_notification_channel">Screen casting</string>
+    <string name="screen_cast_stop">Stop</string>
+    <string name="pref_screen_cast_resolution">Mirror resolution</string>
+    <string name="pref_screen_cast_res_small">Small (720 px, lightest)</string>
+    <string name="pref_screen_cast_res_medium">Medium (960 px)</string>
+    <string name="pref_screen_cast_res_large">Large (1280 px)</string>
+    <string name="pref_screen_cast_res_full">Full (1600 px)</string>
+    <string name="pref_screen_cast_quality">Mirror picture quality</string>
+    <string name="pref_screen_cast_quality_low">Data saver</string>
+    <string name="pref_screen_cast_quality_balanced">Balanced</string>
+    <string name="pref_screen_cast_quality_high">Sharp</string>
+    <string name="pref_screen_cast_quality_max">Maximum</string>
+    <string name="pref_screen_cast_frame_rate">Mirror frame rate</string>
+    <string name="pref_screen_cast_fps_5">5 fps (lightest)</string>
+    <string name="pref_screen_cast_fps_9">9 fps (balanced)</string>
+    <string name="pref_screen_cast_fps_15">15 fps</string>
+    <string name="pref_screen_cast_fps_24">24 fps (smoothest)</string>
 </resources>

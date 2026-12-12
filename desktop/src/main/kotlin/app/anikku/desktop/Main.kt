@@ -26,6 +26,7 @@ fun main() = application {
     val tray = remember {
         DesktopTray(
             onOpen = { visible = true },
+            onStopMirror = { state.stopMirrorHere() },
             onQuit = { exitApplication() },
         )
     }

@@ -6,8 +6,10 @@ import java.net.URL
 import javax.sound.sampled.AudioFormat
 import javax.sound.sampled.AudioSystem
 import javax.sound.sampled.DataLine
+import javax.sound.sampled.FloatControl
 import javax.sound.sampled.SourceDataLine
 import kotlin.concurrent.thread
+import kotlin.math.log10
 
 /**
  * Plays the sound of a mirrored phone screen.
@@ -31,6 +33,10 @@ class MirrorAudioPlayer {
     @Volatile
     private var line: SourceDataLine? = null
 
+    /** Volume in percent for the mirror's sound, kept here so it survives a reconnect. */
+    @Volatile
+    private var volumePercent = 100
+
     /** Follows [frameUrl]'s phone on the audio path; stops whatever played before. */
     fun play(frameUrl: String) {
         val target = audioUrl(frameUrl)
@@ -40,6 +46,19 @@ class MirrorAudioPlayer {
         url = target
         running = true
         worker = thread(isDaemon = true, name = "anikku-mirror-audio") { loop(target) }
+    }
+
+    /**
+     * Sets the volume of the mirrored sound.
+     *
+     * The phone records at whatever level the app being mirrored plays at, which is often quieter
+     * than anything else on this machine, so this drives the sound card's own gain.
+     */
+    fun setVolume(percent: Int) {
+        val clamped = percent.coerceIn(0, 100)
+        if (clamped == volumePercent) return
+        volumePercent = clamped
+        line?.let { applyVolume(it) }
     }
 
     fun stop() {
@@ -99,6 +118,7 @@ class MirrorAudioPlayer {
         // A short buffer keeps the sound in step with the picture instead of trailing it.
         output.open(format, format.frameSize * sampleRate / 10)
         line = output
+        applyVolume(output)
         output.start()
         println("[mirror] audio: playing ${sampleRate}Hz ${channels}ch from $target")
         try {
@@ -112,6 +132,16 @@ class MirrorAudioPlayer {
         }
     }
 
+    /** Moves the line's gain to the volume picked here, in dB where 100% is no change. */
+    private fun applyVolume(output: SourceDataLine) {
+        val control = runCatching {
+            output.getControl(FloatControl.Type.MASTER_GAIN) as FloatControl
+        }.getOrNull() ?: return
+        val percent = volumePercent
+        val gain = if (percent <= 0) control.minimum else 20f * log10(percent / 100f)
+        runCatching { control.value = gain.coerceIn(control.minimum, control.maximum) }
+    }
+
     /**
      * Moves the phone's samples to the sound card.
      *
@@ -121,9 +151,26 @@ class MirrorAudioPlayer {
      */
     private fun pump(input: InputStream, output: SourceDataLine) {
         val frameSize = output.format.frameSize
-        val buffer = ByteArray(frameSize * output.format.sampleRate.toInt() / 20)
+        val bytesPerSecond = frameSize * output.format.sampleRate.toInt()
+        val buffer = ByteArray(bytesPerSecond / 20)
+        // Half a second of lead is already audible as a delay, so anything past that is stale.
+        val maxLead = bytesPerSecond / 2
+        val discarded = ByteArray(frameSize * 64)
         var carried = 0
         while (running) {
+            // The picture always shows the newest frame, so a backlog this large would leave the
+            // sound behind it: drop the stale samples and catch up with the phone's clock.
+            val backlog = runCatching { input.available() }.getOrDefault(0)
+            if (backlog > maxLead) {
+                var dropped = 0
+                val target = backlog - bytesPerSecond / 4
+                while (dropped < target) {
+                    val read = input.read(discarded, 0, minOf(discarded.size, target - dropped))
+                    if (read <= 0) return
+                    dropped += read
+                }
+                continue
+            }
             val read = input.read(buffer, carried, buffer.size - carried)
             if (read <= 0) return
             val total = carried + read

@@ -63,10 +63,14 @@ class ScreenMirrorService : Service() {
         private const val EXTRA_RESULT_CODE = "mirrorResultCode"
         private const val EXTRA_RESULT_DATA = "mirrorResultData"
 
-        /** Wide enough to read the phone's UI on a monitor, small enough for Wi-Fi. */
-        private const val MAX_WIDTH = 960
-        private const val JPEG_QUALITY = 55
-        private const val FRAME_INTERVAL_MS = 110L
+        /** Fallbacks for a mirror whose quality was never picked; the preferences decide these. */
+        private const val DEFAULT_MAX_WIDTH = 960
+        private const val DEFAULT_JPEG_QUALITY = 55
+        private const val DEFAULT_FRAME_RATE = 9
+
+        /** Bounds for a stored quality, so an old or odd value cannot break the capture. */
+        private const val MIN_WIDTH = 360
+        private const val MAX_WIDTH_LIMIT = 2400
 
         /** 100 ms of stereo 16-bit audio per read: small enough to keep the sound in step. */
         private const val AUDIO_CHUNK_BYTES = 17_640
@@ -116,6 +120,9 @@ class ScreenMirrorService : Service() {
     private var width = 0
     private var height = 0
     private var lastFrameAt = 0L
+    private var maxWidth = DEFAULT_MAX_WIDTH
+    private var jpegQuality = DEFAULT_JPEG_QUALITY
+    private var frameIntervalMs = 1000L / DEFAULT_FRAME_RATE
     private var audioRecord: AudioRecord? = null
     private var audioThread: Thread? = null
     private var wakeLock: PowerManager.WakeLock? = null
@@ -180,7 +187,7 @@ class ScreenMirrorService : Service() {
             .setOngoing(true)
             .addAction(
                 R.drawable.quantum_ic_stop_white_24,
-                "Stop",
+                stringResource(AMR.strings.screen_cast_stop),
                 PendingIntent.getService(
                     this,
                     0,
@@ -213,8 +220,14 @@ class ScreenMirrorService : Service() {
         projection = created
         created.registerCallback(projectionCallback, handler)
 
+        // Read once per capture: changing the quality mid-cast would resize the display under the
+        // shared app, so the preferences apply the next time the cast is started.
+        maxWidth = syncPreferences.mirrorMaxWidth().get().coerceIn(MIN_WIDTH, MAX_WIDTH_LIMIT)
+        jpegQuality = syncPreferences.mirrorJpegQuality().get().coerceIn(10, 95)
+        frameIntervalMs = 1000L / syncPreferences.mirrorFrameRate().get().coerceIn(1, 30)
+
         val metrics = resources.displayMetrics
-        val scale = (MAX_WIDTH.toFloat() / metrics.widthPixels.coerceAtLeast(1)).coerceAtMost(1f)
+        val scale = captureScale(metrics.widthPixels)
         val targetWidth = ((metrics.widthPixels * scale).roundToInt() / 2 * 2).coerceAtLeast(2)
         val targetHeight = ((metrics.heightPixels * scale).roundToInt() / 2 * 2).coerceAtLeast(2)
 
@@ -264,33 +277,13 @@ class ScreenMirrorService : Service() {
             return
         }
 
-        val configuration = AudioPlaybackCaptureConfiguration.Builder(mediaProjection)
-            .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
-            .addMatchingUsage(AudioAttributes.USAGE_GAME)
-            .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
-            .build()
-        val format = AudioFormat.Builder()
-            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-            .setSampleRate(MirrorAudio.DEFAULT_SAMPLE_RATE)
-            .setChannelMask(AudioFormat.CHANNEL_IN_STEREO)
-            .build()
+        // Stereo is what a mirror normally carries; a device that refuses it still gets sound in
+        // mono instead of none at all.
+        val record = createAudioRecord(mediaProjection, AudioFormat.CHANNEL_IN_STEREO)
+            ?: createAudioRecord(mediaProjection, AudioFormat.CHANNEL_IN_MONO)
 
-        val record = runCatching {
-            val minimum = AudioRecord.getMinBufferSize(
-                MirrorAudio.DEFAULT_SAMPLE_RATE,
-                AudioFormat.CHANNEL_IN_STEREO,
-                AudioFormat.ENCODING_PCM_16BIT,
-            )
-            AudioRecord.Builder()
-                .setAudioFormat(format)
-                .setBufferSizeInBytes(maxOf(minimum, AUDIO_CHUNK_BYTES * 2))
-                .setAudioPlaybackCaptureConfig(configuration)
-                .build()
-        }.getOrNull()
-
-        if (record == null || record.state != AudioRecord.STATE_INITIALIZED) {
+        if (record == null) {
             xLogE("Screen mirror: the phone would not start playback capture")
-            runCatching { record?.release() }
             return
         }
 
@@ -307,6 +300,44 @@ class ScreenMirrorService : Service() {
         logcat(LogPriority.DEBUG) {
             "Screen mirror: recording ${record.sampleRate}Hz ${record.channelCount}ch audio"
         }
+    }
+
+    /**
+     * Opens a playback capture at [channelMask], or null when the device has no room for it.
+     *
+     * The configuration is built per attempt because a projection only gives one of them away: a
+     * second record reusing the first one is refused, which would end the mono fallback silently.
+     */
+    private fun createAudioRecord(
+        mediaProjection: MediaProjection,
+        channelMask: Int,
+    ): AudioRecord? {
+        val minimum = AudioRecord.getMinBufferSize(
+            MirrorAudio.DEFAULT_SAMPLE_RATE,
+            channelMask,
+            AudioFormat.ENCODING_PCM_16BIT,
+        )
+        if (minimum <= 0) return null
+        val configuration = AudioPlaybackCaptureConfiguration.Builder(mediaProjection)
+            .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
+            .addMatchingUsage(AudioAttributes.USAGE_GAME)
+            .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
+            .build()
+        val format = AudioFormat.Builder()
+            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+            .setSampleRate(MirrorAudio.DEFAULT_SAMPLE_RATE)
+            .setChannelMask(channelMask)
+            .build()
+        val created = runCatching {
+            AudioRecord.Builder()
+                .setAudioFormat(format)
+                .setBufferSizeInBytes(maxOf(minimum, AUDIO_CHUNK_BYTES * 2))
+                .setAudioPlaybackCaptureConfig(configuration)
+                .build()
+        }.getOrNull()
+        if (created != null && created.state == AudioRecord.STATE_INITIALIZED) return created
+        runCatching { created?.release() }
+        return null
     }
 
     /**
@@ -361,10 +392,14 @@ class ScreenMirrorService : Service() {
         audioThread = null
     }
 
+    /** Scale from a source width down to the width the user picked, never magnifying it. */
+    private fun captureScale(sourceWidth: Int): Float =
+        (maxWidth.toFloat() / sourceWidth.coerceAtLeast(1)).coerceAtMost(1f)
+
     /** Single-app capture can change size when the shared app is resized or rotated. */
     private fun resize(newWidth: Int, newHeight: Int) {
         val mediaProjection = projection ?: return
-        val scale = (MAX_WIDTH.toFloat() / newWidth.coerceAtLeast(1)).coerceAtMost(1f)
+        val scale = captureScale(newWidth)
         val w = ((newWidth * scale).roundToInt() / 2 * 2).coerceAtLeast(2)
         val h = ((newHeight * scale).roundToInt() / 2 * 2).coerceAtLeast(2)
         if (w == width && h == height) return
@@ -375,7 +410,7 @@ class ScreenMirrorService : Service() {
         val image = runCatching { source.acquireLatestImage() }.getOrNull() ?: return
         try {
             val now = System.currentTimeMillis()
-            if (now - lastFrameAt < FRAME_INTERVAL_MS) return
+            if (now - lastFrameAt < frameIntervalMs) return
             lastFrameAt = now
 
             val plane = image.planes.firstOrNull() ?: return
@@ -389,7 +424,7 @@ class ScreenMirrorService : Service() {
             val cropped = if (bitmapWidth == width) bitmap else Bitmap.createBitmap(bitmap, 0, 0, width, height)
 
             val output = ByteArrayOutputStream(48 * 1024)
-            cropped.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, output)
+            cropped.compress(Bitmap.CompressFormat.JPEG, jpegQuality, output)
             ScreenMirror.update(output.toByteArray(), width, height)
 
             if (cropped !== bitmap) cropped.recycle()

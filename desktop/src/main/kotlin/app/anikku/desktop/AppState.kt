@@ -122,7 +122,10 @@ class AppState(
         if (settings.desktopSyncEnabled) startSyncServer()
         if (settings.cloudSyncEnabled && googleAccount.signedIn) startAccountSync()
         // A mirror that survived a restart keeps its sound, exactly like the picture in the mirror tab.
-        if (settings.mirror.active) mirrorAudio.play(settings.mirror.url)
+        if (settings.mirror.active) {
+            mirrorAudio.setVolume(settings.mirrorVolume)
+            mirrorAudio.play(settings.mirror.url)
+        }
     }
 
     val visibleSeries: List<Series>
@@ -533,6 +536,27 @@ class AppState(
         persist(settings.copy(mirrorAndroidCasts = enabled))
     }
 
+    /** Volume of the mirrored sound on this machine, in percent. */
+    fun setMirrorVolume(percent: Int) {
+        val clamped = percent.coerceIn(0, 100)
+        if (clamped == settings.mirrorVolume) return
+        mirrorAudio.setVolume(clamped)
+        persist(settings.copy(mirrorVolume = clamped))
+    }
+
+    /**
+     * Stops showing the mirror on this machine.
+     *
+     * The phone keeps sharing until it is stopped there; this only ends the picture and the sound
+     * here, so a cast left running on a phone in another room can be dismissed.
+     */
+    fun stopMirrorHere() {
+        if (!mirror.active) return
+        mirror = mirror.copy(active = false)
+        mirrorAudio.stop()
+        persist(settings.copy(mirror = mirror))
+    }
+
     fun setCaptionsEnabled(enabled: Boolean) {
         persist(settings.copy(captionsEnabled = enabled))
     }
@@ -594,7 +618,12 @@ class AppState(
                     // brings this app to the front the same way a cast does.
                     if (state.active) mirrorSeq++
                     // The phone records the mirror's sound separately, so follow it while it lasts.
-                    if (state.active) mirrorAudio.play(state.url) else mirrorAudio.stop()
+                    if (state.active) {
+                        mirrorAudio.setVolume(settings.mirrorVolume)
+                        mirrorAudio.play(state.url)
+                    } else {
+                        mirrorAudio.stop()
+                    }
                     // Kept in the settings so restarting this app does not forget a live mirror.
                     persist(settings.copy(mirror = state))
                 }
