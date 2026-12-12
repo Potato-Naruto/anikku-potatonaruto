@@ -56,7 +56,7 @@ spotless {
 }
 
 /** Shown by the app, the installer and the Add/Remove programs entry. */
-val desktopVersion = "0.6.9"
+val desktopVersion = "0.7.0"
 
 compose.desktop {
     application {
