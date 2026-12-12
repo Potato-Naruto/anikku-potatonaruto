@@ -275,7 +275,7 @@ private fun fetchFrame(url: String): ByteArray? = runCatching {
 }.getOrNull()
 
 /** What came of asking the phone for its frame stream. */
-private sealed interface FrameLink {
+internal sealed interface FrameLink {
     data class Open(val stream: FrameStream) : FrameLink
 
     /** The phone answered, but its capture has not started yet. */
@@ -291,7 +291,7 @@ private sealed interface FrameLink {
  * The phone frames each picture with a four-byte length, so the whole mirror travels over a single
  * connection and the desktop never opens one per picture.
  */
-private class FrameStream private constructor(
+internal class FrameStream private constructor(
     private val connection: HttpURLConnection,
     private val input: InputStream,
 ) {
